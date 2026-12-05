@@ -92,9 +92,32 @@ class InventoryTestCase(TestCase):
         self.assertEqual(res_adm.status_code, 200)
 
     def test_product_list_view_and_filtering(self):
-        """Listado de productos accesible por usuarios autenticados."""
+        """Listado de productos accesible por usuarios autenticados con filtros y ordenamiento."""
         self.client.login(username='emp_inv', password='Password123!')
-        response = self.client.get(reverse('inventory:product_list'), {'q': 'Hit'})
+        response = self.client.get(reverse('inventory:product_list'), {'q': 'Hit', 'sort': '-sale_price'})
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Jugo Hit 500ml')
         self.assertContains(response, 'BEB-HIT-500')
+        self.assertEqual(response.context['inventory_cost_value'], Decimal('30000.00'))
+
+    def test_product_toggle_active_requires_post(self):
+        """Activar/desactivar producto debe exigir POST."""
+        self.client.login(username='admin_inv', password='Password123!')
+        url = reverse('inventory:product_toggle_active', kwargs={'pk': self.product.pk})
+        self.assertEqual(self.client.get(url).status_code, 405)
+
+        res = self.client.post(url)
+        self.assertEqual(res.status_code, 302)
+        self.product.refresh_from_db()
+        self.assertFalse(self.product.is_active)
+
+    def test_manual_movement_form_rejects_zero_for_in_or_out(self):
+        """Entradas o salidas manuales con cantidad 0 deben ser rechazadas."""
+        from inventory.forms import ManualStockMovementForm
+        form = ManualStockMovementForm(data={
+            'movement_type': InventoryMovement.MOVEMENT_IN,
+            'quantity': 0,
+            'reference': 'Prueba cero',
+        })
+        self.assertFalse(form.is_valid())
+        self.assertIn('quantity', form.errors)

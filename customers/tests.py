@@ -142,3 +142,29 @@ class CustomerDebtTestCase(TestCase):
         new_sale.cancel(user=self.admin, reason='Error en factura')
         new_sale.debt.refresh_from_db()
         self.assertTrue(new_sale.debt.is_cancelled)
+
+    def test_debt_due_date_update_and_overdue_filter(self):
+        from datetime import date, timedelta
+        debt = CustomerDebt.objects.create(
+            customer=self.customer,
+            sale=self.sale,
+            total_amount=Decimal('100.00'),
+            paid_amount=Decimal('25.00'),
+            pending_balance=Decimal('75.00'),
+        )
+        self.assertEqual(debt.payment_progress, 25)
+
+        self.client.login(username='admin_debt', password='Password123!')
+        past_date = (date.today() - timedelta(days=3)).isoformat()
+        res = self.client.post(
+            reverse('customers:debt_update_due_date', kwargs={'pk': debt.pk}),
+            {'due_date': past_date}
+        )
+        self.assertEqual(res.status_code, 302)
+        debt.refresh_from_db()
+        self.assertTrue(debt.is_overdue)
+
+        list_res = self.client.get(reverse('customers:debt_list'), {'status': 'overdue'})
+        self.assertEqual(list_res.status_code, 200)
+        self.assertEqual(list_res.context['overdue_count'], 1)
+        self.assertContains(list_res, self.sale.invoice_number)

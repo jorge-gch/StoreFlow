@@ -1,6 +1,7 @@
 from django import forms
 from .models import Product, Category, InventoryMovement
 
+
 class ProductForm(forms.ModelForm):
     class Meta:
         model = Product
@@ -13,12 +14,20 @@ class ProductForm(forms.ModelForm):
             'cost_price': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01', 'min': '0'}),
             'sale_price': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01', 'min': '0'}),
             'stock': forms.NumberInput(attrs={'class': 'form-control', 'min': '0'}),
-            'min_stock': forms.NumberInput(attrs={'class': 'form-control', 'min': '1'}),
+            'min_stock': forms.NumberInput(attrs={'class': 'form-control', 'min': '0'}),
             'is_active': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
         }
 
+    def clean_name(self):
+        name = self.cleaned_data.get('name', '').strip()
+        if not name:
+            raise forms.ValidationError("El nombre del producto es obligatorio.")
+        return name
+
     def clean_sku(self):
         sku = self.cleaned_data.get('sku', '').strip().upper()
+        if not sku:
+            raise forms.ValidationError("El código o SKU es obligatorio.")
         qs = Product.objects.filter(sku__iexact=sku)
         if self.instance.pk:
             qs = qs.exclude(pk=self.instance.pk)
@@ -49,6 +58,8 @@ class CategoryForm(forms.ModelForm):
 
     def clean_name(self):
         name = self.cleaned_data.get('name', '').strip()
+        if not name:
+            raise forms.ValidationError("El nombre de la categoría es obligatorio.")
         qs = Category.objects.filter(name__iexact=name)
         if self.instance.pk:
             qs = qs.exclude(pk=self.instance.pk)
@@ -72,7 +83,7 @@ class ManualStockMovementForm(forms.Form):
     quantity = forms.IntegerField(
         min_value=0,
         label='Cantidad / Conteo',
-        widget=forms.NumberInput(attrs={'class': 'form-control', 'placeholder': 'Ingrese la cantidad'})
+        widget=forms.NumberInput(attrs={'class': 'form-control', 'min': '0', 'placeholder': 'Ingrese la cantidad'})
     )
     reference = forms.CharField(
         max_length=150,
@@ -84,3 +95,12 @@ class ManualStockMovementForm(forms.Form):
         label='Observaciones adicionales',
         widget=forms.Textarea(attrs={'class': 'form-control', 'rows': 2, 'placeholder': 'Detalles adicionales...'})
     )
+
+    def clean(self):
+        cleaned_data = super().clean()
+        movement_type = cleaned_data.get('movement_type')
+        quantity = cleaned_data.get('quantity')
+        if movement_type in (InventoryMovement.MOVEMENT_IN, InventoryMovement.MOVEMENT_OUT):
+            if quantity is not None and quantity <= 0:
+                self.add_error('quantity', 'Para entradas o salidas, la cantidad debe ser mayor a 0.')
+        return cleaned_data

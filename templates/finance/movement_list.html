@@ -3,20 +3,25 @@
 {% block title %}Ingresos y Egresos - StoreFlow{% endblock %}
 
 {% block content %}
-<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
+<div class="sf-page-header d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
     <div>
-        <h3 class="fw-bold text-dark mb-1"><i class="bi bi-cash-coin text-success me-2"></i> Ingresos y Egresos</h3>
-        <p class="text-muted small mb-0">Control de flujo de caja, ventas de contado, abonos y gastos operativos</p>
+        <h1 class="sf-page-title"><i class="bi bi-cash-coin text-success me-2"></i>Ingresos y Egresos</h1>
+        <p class="sf-page-subtitle">Control de flujo de caja, ventas de contado, abonos y gastos operativos.</p>
     </div>
-    <div class="d-flex gap-2">
-        <a href="{% url 'finance:category_list' %}" class="btn btn-outline-secondary">
+    <div class="d-flex gap-2 flex-wrap align-items-center">
+        <div class="btn-group btn-group-sm" role="group" aria-label="Período rápido">
+            <a href="?preset=day" class="btn {% if preset == 'day' %}btn-primary{% else %}btn-outline-primary{% endif %}">Hoy</a>
+            <a href="?preset=week" class="btn {% if preset == 'week' %}btn-primary{% else %}btn-outline-primary{% endif %}">7 días</a>
+            <a href="?preset=month" class="btn {% if preset == 'month' %}btn-primary{% else %}btn-outline-primary{% endif %}">Mes actual</a>
+        </div>
+        <a href="{% url 'finance:category_list' %}" class="btn btn-sm btn-outline-secondary">
             <i class="bi bi-tags me-1"></i> Categorías
         </a>
-        <a href="{% url 'finance:movement_create' %}?type=income" class="btn btn-success">
-            <i class="bi bi-plus-circle me-1"></i> Registrar Ingreso
+        <a href="{% url 'finance:movement_create' %}?type=income" class="btn btn-sm btn-success">
+            <i class="bi bi-plus-circle me-1"></i> Ingreso
         </a>
-        <a href="{% url 'finance:movement_create' %}?type=expense" class="btn btn-danger">
-            <i class="bi bi-dash-circle me-1"></i> Registrar Egreso
+        <a href="{% url 'finance:movement_create' %}?type=expense" class="btn btn-sm btn-danger">
+            <i class="bi bi-dash-circle me-1"></i> Egreso
         </a>
     </div>
 </div>
@@ -135,7 +140,10 @@
                             </td>
                             <td class="text-end pe-4">
                                 {% if not mov.is_automatic and not mov.is_cancelled %}
-                                    <form method="post" action="{% url 'finance:movement_cancel' mov.pk %}" class="d-inline" onsubmit="return confirm('¿Desea anular este movimiento financiero?');">
+                                    <form method="post" action="{% url 'finance:movement_cancel' mov.pk %}" class="d-inline"
+                                          data-confirm="¿Desea anular el movimiento «{{ mov.description }}» por ${{ mov.amount|floatformat:2 }}?"
+                                          data-confirm-title="Anular movimiento"
+                                          data-confirm-variant="danger">
                                         {% csrf_token %}
                                         <button type="submit" class="btn btn-sm btn-outline-danger" title="Anular movimiento">
                                             <i class="bi bi-x-circle"></i>

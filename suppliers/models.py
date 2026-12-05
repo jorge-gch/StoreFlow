@@ -280,26 +280,35 @@ class SupplierDebt(models.Model):
             return False
         return self.due_date < timezone.localdate()
 
+    @property
+    def payment_progress(self):
+        """Porcentaje pagado de la cuenta por pagar (0 a 100)."""
+        if not self.total_amount or self.total_amount <= Decimal('0.00'):
+            return 100
+        pct = int((self.paid_amount / self.total_amount) * 100)
+        return max(0, min(100, pct))
+
     @transaction.atomic
     def register_payment(self, amount, payment_method, user, reference="", notes=""):
         """
-        Registra un abono / pago realizado al proveedor de forma atómica.
+        Registra un abono / pago realizado al proveedor de forma atómica con bloqueo de fila.
         """
-        if self.is_cancelled:
+        locked = SupplierDebt.objects.select_for_update().get(pk=self.pk)
+        if locked.is_cancelled:
             raise ValueError("No se pueden registrar pagos sobre una deuda anulada.")
-        if self.is_paid or self.pending_balance <= Decimal('0.00'):
+        if locked.is_paid or locked.pending_balance <= Decimal('0.00'):
             raise ValueError("Esta cuenta por pagar ya ha sido saldada.")
 
         amount = Decimal(str(amount))
         if amount <= Decimal('0.00'):
             raise ValueError("El valor del pago debe ser mayor a cero.")
-        if amount > self.pending_balance:
+        if amount > locked.pending_balance:
             raise ValueError(
-                f"El pago (${amount:,.2f}) supera el saldo pendiente (${self.pending_balance:,.2f})."
+                f"El pago (${amount:,.2f}) supera el saldo pendiente (${locked.pending_balance:,.2f})."
             )
 
         payment = SupplierPayment.objects.create(
-            debt=self,
+            debt=locked,
             amount=amount,
             payment_method=payment_method,
             reference=reference,
@@ -307,12 +316,16 @@ class SupplierDebt(models.Model):
             notes=notes
         )
 
-        self.paid_amount += amount
-        self.pending_balance -= amount
-        if self.pending_balance <= Decimal('0.00'):
-            self.pending_balance = Decimal('0.00')
-            self.is_paid = True
-        self.save(update_fields=['paid_amount', 'pending_balance', 'is_paid', 'updated_at'])
+        locked.paid_amount += amount
+        locked.pending_balance -= amount
+        if locked.pending_balance <= Decimal('0.00'):
+            locked.pending_balance = Decimal('0.00')
+            locked.is_paid = True
+        locked.save(update_fields=['paid_amount', 'pending_balance', 'is_paid', 'updated_at'])
+
+        self.paid_amount = locked.paid_amount
+        self.pending_balance = locked.pending_balance
+        self.is_paid = locked.is_paid
 
         # Registrar egreso financiero por el pago al proveedor
         from finance.models import FinancialCategory, FinancialMovement
@@ -322,7 +335,7 @@ class SupplierDebt(models.Model):
         FinancialMovement.objects.create(
             movement_type=FinancialMovement.TYPE_EXPENSE,
             category=category,
-            description=f"Pago a {self.supplier.name} - Compra #{self.purchase.invoice_number}",
+            description=f"Pago a {locked.supplier.name} - Compra #{locked.purchase.invoice_number}",
             amount=amount,
             payment_method=payment_method,
             user=user,

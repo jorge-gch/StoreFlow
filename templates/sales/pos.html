@@ -1,112 +1,128 @@
 {% extends 'base.html' %}
 {% load static %}
 
-{% block title %}Punto de Venta (POS) - StoreFlow{% endblock %}
+{% block title %}Punto de Venta (POS) — StoreFlow{% endblock %}
 
 {% block extra_css %}
 <style>
     .product-card {
         cursor: pointer;
-        transition: all 0.2s ease-in-out;
-        border: 1px solid #e2e8f0;
+        text-align: left;
+        transition: border-color 0.14s ease, background-color 0.14s ease;
+        border: 1px solid var(--sf-border) !important;
+        border-radius: var(--sf-radius-sm);
+        background-color: var(--sf-surface);
     }
     .product-card:hover {
-        transform: translateY(-2px);
-        box-shadow: 0 4px 12px rgba(0,0,0,0.08);
-        border-color: #0d6efd;
+        border-color: var(--sf-primary) !important;
+        background-color: var(--sf-primary-soft);
+    }
+    .product-card:active {
+        transform: scale(0.99);
     }
     .cart-table-wrapper {
-        max-height: 380px;
+        max-height: 340px;
         overflow-y: auto;
     }
     .product-grid-wrapper {
-        max-height: 600px;
+        max-height: 580px;
         overflow-y: auto;
+    }
+    .cat-pill.active {
+        background-color: var(--sf-pine) !important;
+        color: #ffffff !important;
+        border-color: var(--sf-pine) !important;
+    }
+    .pos-receipt-summary {
+        background-color: var(--sf-surface-subtle);
+        border: 1px dashed var(--sf-border-strong);
+        border-radius: var(--sf-radius-sm);
     }
 </style>
 {% endblock %}
 
 {% block content %}
-<div class="row mb-3">
-    <div class="col-12">
-        <div class="card border-0 shadow-sm p-3 bg-white">
-            <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2">
-                <div class="d-flex align-items-center gap-2">
-                    <span class="badge bg-success p-2 fs-6 rounded-3"><i class="bi bi-cart-check"></i></span>
-                    <div>
-                        <h4 class="fw-bold mb-0 text-dark">Punto de Venta (POS)</h4>
-                        <span class="text-muted small">Factura estimada: <strong class="text-primary">{{ next_invoice }}</strong></span>
-                    </div>
-                </div>
-                <div class="d-flex gap-2">
-                    <a href="{% url 'sales:sale_list' %}" class="btn btn-outline-secondary btn-sm">
-                        <i class="bi bi-clock-history me-1"></i> Historial de Ventas
-                    </a>
-                    <a href="{% url 'inventory:product_create' %}" class="btn btn-outline-primary btn-sm">
-                        <i class="bi bi-plus-circle me-1"></i> Nuevo Producto
-                    </a>
-                </div>
-            </div>
+<div class="sf-page-header py-3 d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-3">
+    <div class="d-flex align-items-center gap-3">
+        <span class="sf-kpi-icon bg-success-subtle text-success"><i class="bi bi-cart-check-fill"></i></span>
+        <div>
+            <h1 class="sf-page-title mb-0">Punto de Venta (POS)</h1>
+            <p class="sf-page-subtitle">Factura estimada: <strong class="text-primary font-monospace">{{ next_invoice }}</strong></p>
         </div>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{% url 'sales:sale_list' %}" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-clock-history me-1"></i> Historial
+        </a>
+        {% if user.profile.is_admin %}
+            <a href="{% url 'inventory:product_create' %}" class="btn btn-outline-primary btn-sm">
+                <i class="bi bi-plus-circle me-1"></i> Nuevo Producto
+            </a>
+        {% endif %}
     </div>
 </div>
 
 <div class="row g-3">
-    <!-- Columna Izquierda: Búsqueda y Catálogo de Productos -->
+    <!-- Columna Izquierda: Buscador, Categorías y Catálogo -->
     <div class="col-12 col-lg-7">
-        <div class="card border-0 shadow-sm p-3 h-100">
-            <div class="mb-3">
+        <div class="card p-3 h-100">
+            <div class="mb-2">
                 <div class="input-group">
                     <span class="input-group-text bg-white border-end-0 text-muted"><i class="bi bi-search"></i></span>
-                    <input type="text" id="posSearchInput" class="form-control border-start-0" placeholder="Buscar por producto o código SKU...">
+                    <input type="text" id="posSearchInput" class="form-control border-start-0" placeholder="Buscar por nombre o código SKU..." autocomplete="off">
                 </div>
+            </div>
+
+            <!-- Filtro rápido por categoría -->
+            <div class="d-flex gap-1 flex-wrap mb-3" id="posCategoryPills">
+                <button type="button" class="btn btn-sm btn-light border cat-pill active" data-cat="">Todas</button>
+                {% for cat in categories %}
+                    <button type="button" class="btn btn-sm btn-light border cat-pill" data-cat="{{ cat.id }}">{{ cat.name }}</button>
+                {% endfor %}
             </div>
 
             <!-- Grilla de Productos -->
             <div class="product-grid-wrapper pe-1">
-                <div class="row g-2" id="posProductGrid">
-                    <!-- Rellenado dinámicamente con JavaScript -->
-                </div>
+                <div class="row g-2" id="posProductGrid"></div>
             </div>
         </div>
     </div>
 
     <!-- Columna Derecha: Carrito y Cierre de Venta -->
     <div class="col-12 col-lg-5">
-        <div class="card border-0 shadow-sm h-100">
-            <div class="card-header bg-white py-3 border-bottom d-flex align-items-center justify-content-between">
-                <h5 class="fw-bold mb-0 text-dark">
-                    <i class="bi bi-receipt text-primary me-2"></i> Orden Actual
-                </h5>
-                <button type="button" class="btn btn-sm btn-outline-danger" id="btnEmptyCart" title="Vaciar Carrito">
+        <div class="card h-100">
+            <div class="card-header d-flex align-items-center justify-content-between">
+                <h6 class="fw-bold mb-0 text-dark">
+                    <i class="bi bi-receipt text-primary me-2"></i>Orden Actual
+                    <span class="badge bg-primary-subtle text-primary ms-1" id="cartItemCountBadge">0</span>
+                </h6>
+                <button type="button" class="btn btn-sm btn-outline-danger" id="btnEmptyCart" title="Vaciar carrito">
                     <i class="bi bi-trash"></i>
                 </button>
             </div>
 
             <div class="card-body p-3 d-flex flex-column">
-                <!-- Tabla del Carrito -->
                 <div class="cart-table-wrapper flex-grow-1 mb-3">
                     <table class="table table-sm align-middle mb-0">
-                        <thead class="table-light small">
+                        <thead>
                             <tr>
                                 <th>Producto</th>
-                                <th class="text-center" style="width: 110px;">Cant.</th>
+                                <th class="text-center" style="width: 108px;">Cant.</th>
                                 <th class="text-end">Subtotal</th>
-                                <th class="text-center" style="width: 35px;"></th>
+                                <th class="text-center" style="width: 30px;"></th>
                             </tr>
                         </thead>
                         <tbody id="cartTableBody">
                             <tr id="emptyCartRow">
                                 <td colspan="4" class="text-center py-5 text-muted small">
-                                    <i class="bi bi-cart-x fs-1 d-block mb-1 text-secondary"></i>
-                                    El carrito está vacío. Haga clic en un producto para agregarlo.
+                                    <i class="bi bi-cart-x fs-1 d-block mb-1 text-secondary opacity-50"></i>
+                                    El carrito está vacío. Selecciona productos del catálogo para agregarlos.
                                 </td>
                             </tr>
                         </tbody>
                     </table>
                 </div>
 
-                <!-- Formulario de Finalización -->
                 <form method="post" id="posCheckoutForm" action="{% url 'sales:pos' %}">
                     {% csrf_token %}
                     <input type="hidden" name="items_json" id="itemsJsonInput" value="[]">
@@ -132,42 +148,51 @@
                         </div>
                     </div>
 
-                    <div class="mb-2 d-none" id="posInitialPaymentGroup">
-                        <div class="d-flex justify-content-between align-items-center small mb-1">
-                            <span class="text-primary fw-semibold">Abono Inicial ($):</span>
-                            <div style="width: 120px;">
-                                <input type="number" step="0.01" min="0" name="initial_payment" id="posInitialPaymentInput" class="form-control form-control-sm text-end" value="0.00">
-                            </div>
+                    <!-- Campos condicionales para Crédito / Parcial -->
+                    <div class="row g-2 mb-2 d-none" id="posCreditExtras">
+                        <div class="col-6 d-none" id="posInitialPaymentGroup">
+                            <label class="form-label small fw-semibold text-primary mb-1">Abono Inicial ($)</label>
+                            <input type="number" step="0.01" min="0" name="initial_payment" id="posInitialPaymentInput" class="form-control form-control-sm text-end" value="0.00">
+                        </div>
+                        <div class="col-6" id="posDueDateGroup">
+                            <label class="form-label small fw-semibold text-secondary mb-1">Vencimiento (Opcional)</label>
+                            <input type="date" name="due_date" id="posDueDateInput" class="form-control form-control-sm">
                         </div>
                     </div>
 
-                    <div class="mb-2">
-                        <div class="d-flex justify-content-between align-items-center small mb-1">
-                            <span class="text-muted">Descuento ($):</span>
-                            <div style="width: 120px;">
-                                <input type="number" step="0.01" min="0" name="discount" id="posDiscountInput" class="form-control form-control-sm text-end" value="0.00">
-                            </div>
+                    <div class="row g-2 mb-2 align-items-center">
+                        <div class="col-6">
+                            <label class="form-label small text-muted mb-1">Descuento ($)</label>
+                            <input type="number" step="0.01" min="0" name="discount" id="posDiscountInput" class="form-control form-control-sm text-end" value="0.00">
+                        </div>
+                        <div class="col-6" id="posCashReceivedGroup">
+                            <label class="form-label small text-muted mb-1">Efectivo Recibido ($)</label>
+                            <input type="number" step="0.01" min="0" id="posCashReceivedInput" class="form-control form-control-sm text-end" placeholder="Opcional">
                         </div>
                     </div>
 
-                    <!-- Totales -->
-                    <div class="p-3 bg-light rounded-3 mb-3 border">
+                    <!-- Resumen de Totales -->
+                    <div class="p-3 pos-receipt-summary mb-3">
                         <div class="d-flex justify-content-between small text-muted mb-1">
-                            <span>Subtotal:</span>
-                            <span id="posSubtotalLabel" class="fw-semibold text-dark">$0.00</span>
+                            <span>Subtotal</span>
+                            <span id="posSubtotalLabel" class="fw-semibold text-dark tabular-nums">$0.00</span>
                         </div>
                         <div class="d-flex justify-content-between small text-muted mb-2">
-                            <span>Descuento aplicado:</span>
-                            <span id="posDiscountLabel" class="text-danger">-$0.00</span>
+                            <span>Descuento</span>
+                            <span id="posDiscountLabel" class="text-danger tabular-nums">-$0.00</span>
                         </div>
                         <div class="d-flex justify-content-between fs-5 fw-bold text-dark pt-2 border-top">
-                            <span>TOTAL:</span>
-                            <span id="posTotalLabel" class="text-success">$0.00</span>
+                            <span>Total a cobrar</span>
+                            <span id="posTotalLabel" class="text-primary tabular-nums">$0.00</span>
+                        </div>
+                        <div class="d-flex justify-content-between small text-primary fw-semibold mt-1 d-none" id="posChangeRow">
+                            <span>Cambio a devolver</span>
+                            <span id="posChangeLabel" class="tabular-nums">$0.00</span>
                         </div>
                     </div>
 
-                    <button type="submit" class="btn btn-success w-100 py-2 fw-bold fs-6 shadow-sm" id="btnSubmitSale" disabled>
-                        <i class="bi bi-check2-circle me-1"></i> Cobrar y Finalizar Venta
+                    <button type="submit" class="btn btn-primary w-100 py-2 fw-semibold" id="btnSubmitSale" disabled data-loading-text="Procesando venta...">
+                        <i class="bi bi-check2-circle me-1"></i> Cobrar y finalizar venta
                     </button>
                 </form>
             </div>
@@ -177,15 +202,18 @@
 {% endblock %}
 
 {% block extra_js %}
+{{ products_catalog|json_script:"pos-catalog-data" }}
 <script>
     document.addEventListener('DOMContentLoaded', function () {
-        const catalog = {{ products_catalog_json|safe }};
+        const catalog = JSON.parse(document.getElementById('pos-catalog-data').textContent || '[]');
         let cart = [];
+        let selectedCategory = '';
 
         const grid = document.getElementById('posProductGrid');
         const searchInput = document.getElementById('posSearchInput');
         const cartBody = document.getElementById('cartTableBody');
         const emptyRow = document.getElementById('emptyCartRow');
+        const countBadge = document.getElementById('cartItemCountBadge');
         const subtotalLabel = document.getElementById('posSubtotalLabel');
         const discountInput = document.getElementById('posDiscountInput');
         const discountLabel = document.getElementById('posDiscountLabel');
@@ -193,44 +221,95 @@
         const btnSubmit = document.getElementById('btnSubmitSale');
         const itemsJsonInput = document.getElementById('itemsJsonInput');
         const btnEmptyCart = document.getElementById('btnEmptyCart');
+        const paymentSelect = document.getElementById('posPaymentMethod');
+        const creditExtras = document.getElementById('posCreditExtras');
+        const initialPaymentGroup = document.getElementById('posInitialPaymentGroup');
+        const initialPaymentInput = document.getElementById('posInitialPaymentInput');
+        const cashReceivedGroup = document.getElementById('posCashReceivedGroup');
+        const cashReceivedInput = document.getElementById('posCashReceivedInput');
+        const changeRow = document.getElementById('posChangeRow');
+        const changeLabel = document.getElementById('posChangeLabel');
+        const customerSelect = document.getElementById('customerSelect');
+        const checkoutForm = document.getElementById('posCheckoutForm');
 
-        // Renderizar catálogo
-        function renderCatalog(filterText = '') {
-            grid.innerHTML = '';
+        function formatMoney(val) {
+            return '$' + Number(val || 0).toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        }
+
+        function renderCatalog() {
+            grid.textContent = '';
+            const term = searchInput.value.trim().toLowerCase();
             const filtered = catalog.filter(p => {
-                const term = filterText.toLowerCase();
-                return p.name.toLowerCase().includes(term) || p.sku.toLowerCase().includes(term);
+                const matchesCat = !selectedCategory || String(p.category_id) === String(selectedCategory);
+                const matchesTerm = !term || p.name.toLowerCase().includes(term) || p.sku.toLowerCase().includes(term);
+                return matchesCat && matchesTerm;
             });
 
             if (filtered.length === 0) {
-                grid.innerHTML = '<div class="col-12 text-center py-4 text-muted small">No se encontraron productos disponibles.</div>';
+                const emptyCol = document.createElement('div');
+                emptyCol.className = 'col-12 text-center py-5 text-muted small';
+                emptyCol.textContent = 'No se encontraron productos disponibles con ese criterio.';
+                grid.appendChild(emptyCol);
                 return;
             }
 
             filtered.forEach(p => {
                 const col = document.createElement('div');
                 col.className = 'col-6 col-md-4 col-xl-3';
-                col.innerHTML = `
-                    <div class="card product-card p-2 h-100 text-center" data-id="${p.id}">
-                        <span class="badge bg-light text-dark border font-monospace small mb-1">${p.sku}</span>
-                        <div class="fw-semibold text-dark text-truncate small" title="${p.name}">${p.name}</div>
-                        <div class="text-success fw-bold mt-1">$${p.price.toLocaleString('es-CO', {minimumFractionDigits: 2})}</div>
-                        <div class="text-muted small mt-1" style="font-size: 0.75rem;">Disp: <span class="fw-semibold">${p.stock}</span> uds</div>
-                    </div>
-                `;
-                col.querySelector('.product-card').addEventListener('click', () => addToCart(p));
+
+                const card = document.createElement('div');
+                card.className = 'card product-card p-2 h-100 d-flex flex-column justify-content-between';
+
+                const topWrap = document.createElement('div');
+                const skuBadge = document.createElement('div');
+                skuBadge.className = 'text-muted font-monospace mb-1';
+                skuBadge.style.fontSize = '0.7rem';
+                skuBadge.textContent = p.sku;
+
+                const title = document.createElement('div');
+                title.className = 'fw-semibold text-dark small lh-sm';
+                title.style.display = '-webkit-box';
+                title.style.webkitLineClamp = '2';
+                title.style.webkitBoxOrient = 'vertical';
+                title.style.overflow = 'hidden';
+                title.title = p.name;
+                title.textContent = p.name;
+
+                topWrap.appendChild(skuBadge);
+                topWrap.appendChild(title);
+
+                const bottomWrap = document.createElement('div');
+                bottomWrap.className = 'd-flex align-items-baseline justify-content-between gap-1 mt-2 pt-2 border-top';
+
+                const price = document.createElement('div');
+                price.className = 'text-primary fw-bold small tabular-nums';
+                price.textContent = formatMoney(p.price);
+
+                const stock = document.createElement('div');
+                stock.className = 'text-muted';
+                stock.style.fontSize = '0.72rem';
+                stock.textContent = `${p.stock} uds`;
+
+                bottomWrap.appendChild(price);
+                bottomWrap.appendChild(stock);
+
+                card.appendChild(topWrap);
+                card.appendChild(bottomWrap);
+                card.addEventListener('click', () => addToCart(p));
+
+                col.appendChild(card);
                 grid.appendChild(col);
             });
         }
 
-        // Agregar al carrito
         function addToCart(product) {
             const existing = cart.find(item => item.product_id === product.id);
             if (existing) {
                 if (existing.quantity < product.stock) {
                     existing.quantity += 1;
                 } else {
-                    alert(`No hay más stock disponible de ${product.name} (Máx: ${product.stock} uds).`);
+                    window.StoreFlowToast(`Stock máximo alcanzado para ${product.name} (${product.stock} uds).`, 'warning');
+                    return;
                 }
             } else {
                 cart.push({
@@ -245,20 +324,38 @@
             updateCartUI();
         }
 
-        // Actualizar UI del Carrito
+        function updateTotals(subtotal) {
+            const discount = Math.max(0, parseFloat(discountInput.value) || 0);
+            const appliedDiscount = Math.min(discount, subtotal);
+            const total = Math.max(0, subtotal - appliedDiscount);
+
+            subtotalLabel.textContent = formatMoney(subtotal);
+            discountLabel.textContent = '-' + formatMoney(appliedDiscount);
+            totalLabel.textContent = formatMoney(total);
+
+            const received = parseFloat(cashReceivedInput.value) || 0;
+            if (paymentSelect.value === 'cash' && received >= total && total > 0) {
+                changeLabel.textContent = formatMoney(received - total);
+                changeRow.classList.remove('d-none');
+            } else {
+                changeRow.classList.add('d-none');
+            }
+        }
+
         function updateCartUI() {
+            const totalQty = cart.reduce((acc, item) => acc + item.quantity, 0);
+            countBadge.textContent = String(totalQty);
+
             if (cart.length === 0) {
-                cartBody.innerHTML = '';
+                cartBody.textContent = '';
                 cartBody.appendChild(emptyRow);
-                subtotalLabel.textContent = '$0.00';
-                discountLabel.textContent = '-$0.00';
-                totalLabel.textContent = '$0.00';
+                updateTotals(0);
                 btnSubmit.disabled = true;
                 itemsJsonInput.value = '[]';
                 return;
             }
 
-            cartBody.innerHTML = '';
+            cartBody.textContent = '';
             let subtotal = 0;
 
             cart.forEach((item, index) => {
@@ -266,107 +363,137 @@
                 subtotal += lineTotal;
 
                 const tr = document.createElement('tr');
-                tr.innerHTML = `
-                    <td>
-                        <div class="fw-semibold text-dark small text-truncate" style="max-width: 140px;">${item.name}</div>
-                        <small class="text-muted font-monospace" style="font-size: 0.72rem;">$${item.price.toFixed(2)}</small>
-                    </td>
-                    <td class="text-center">
-                        <div class="input-group input-group-sm">
-                            <button type="button" class="btn btn-outline-secondary btn-sm px-1 btn-minus" data-idx="${index}">-</button>
-                            <input type="text" class="form-control text-center px-1" value="${item.quantity}" readonly style="max-width: 40px;">
-                            <button type="button" class="btn btn-outline-secondary btn-sm px-1 btn-plus" data-idx="${index}">+</button>
-                        </div>
-                    </td>
-                    <td class="text-end fw-bold text-dark small">$${lineTotal.toFixed(2)}</td>
-                    <td class="text-center">
-                        <button type="button" class="btn btn-link text-danger p-0 btn-remove" data-idx="${index}" title="Quitar">
-                            <i class="bi bi-x-circle"></i>
-                        </button>
-                    </td>
-                `;
+
+                const tdName = document.createElement('td');
+                const nameDiv = document.createElement('div');
+                nameDiv.className = 'fw-semibold text-dark small text-truncate';
+                nameDiv.style.maxWidth = '145px';
+                nameDiv.textContent = item.name;
+                const priceSmall = document.createElement('small');
+                priceSmall.className = 'text-muted font-monospace';
+                priceSmall.style.fontSize = '0.72rem';
+                priceSmall.textContent = formatMoney(item.price);
+                tdName.appendChild(nameDiv);
+                tdName.appendChild(priceSmall);
+
+                const tdQty = document.createElement('td');
+                tdQty.className = 'text-center';
+                const qtyGroup = document.createElement('div');
+                qtyGroup.className = 'input-group input-group-sm';
+
+                const btnMinus = document.createElement('button');
+                btnMinus.type = 'button';
+                btnMinus.className = 'btn btn-outline-secondary px-2';
+                btnMinus.textContent = '-';
+                btnMinus.addEventListener('click', () => {
+                    if (cart[index].quantity > 1) cart[index].quantity -= 1;
+                    else cart.splice(index, 1);
+                    updateCartUI();
+                });
+
+                const qtyInput = document.createElement('input');
+                qtyInput.type = 'text';
+                qtyInput.className = 'form-control text-center px-1 tabular-nums';
+                qtyInput.readOnly = true;
+                qtyInput.style.maxWidth = '38px';
+                qtyInput.value = String(item.quantity);
+
+                const btnPlus = document.createElement('button');
+                btnPlus.type = 'button';
+                btnPlus.className = 'btn btn-outline-secondary px-2';
+                btnPlus.textContent = '+';
+                btnPlus.addEventListener('click', () => {
+                    if (cart[index].quantity < cart[index].stock) {
+                        cart[index].quantity += 1;
+                        updateCartUI();
+                    } else {
+                        window.StoreFlowToast(`Stock máximo alcanzado (${cart[index].stock} uds).`, 'warning');
+                    }
+                });
+
+                qtyGroup.appendChild(btnMinus);
+                qtyGroup.appendChild(qtyInput);
+                qtyGroup.appendChild(btnPlus);
+                tdQty.appendChild(qtyGroup);
+
+                const tdSub = document.createElement('td');
+                tdSub.className = 'text-end fw-bold text-dark small tabular-nums';
+                tdSub.textContent = formatMoney(lineTotal);
+
+                const tdDel = document.createElement('td');
+                tdDel.className = 'text-center';
+                const btnDel = document.createElement('button');
+                btnDel.type = 'button';
+                btnDel.className = 'btn btn-link text-danger p-0';
+                btnDel.title = 'Quitar';
+                btnDel.innerHTML = '<i class="bi bi-x-circle"></i>';
+                btnDel.addEventListener('click', () => {
+                    cart.splice(index, 1);
+                    updateCartUI();
+                });
+                tdDel.appendChild(btnDel);
+
+                tr.appendChild(tdName);
+                tr.appendChild(tdQty);
+                tr.appendChild(tdSub);
+                tr.appendChild(tdDel);
                 cartBody.appendChild(tr);
             });
 
-            // Delegar eventos de cantidad
-            cartBody.querySelectorAll('.btn-minus').forEach(btn => {
-                btn.addEventListener('click', (e) => {
-                    const idx = e.currentTarget.dataset.idx;
-                    if (cart[idx].quantity > 1) {
-                        cart[idx].quantity -= 1;
-                    } else {
-                        cart.splice(idx, 1);
-                    }
-                    updateCartUI();
-                });
-            });
-
-            cartBody.querySelectorAll('.btn-plus').forEach(btn => {
-                btn.addEventListener('click', (e) => {
-                    const idx = e.currentTarget.dataset.idx;
-                    if (cart[idx].quantity < cart[idx].stock) {
-                        cart[idx].quantity += 1;
-                    } else {
-                        alert(`Stock máximo disponible alcanzado (${cart[idx].stock} uds).`);
-                    }
-                    updateCartUI();
-                });
-            });
-
-            cartBody.querySelectorAll('.btn-remove').forEach(btn => {
-                btn.addEventListener('click', (e) => {
-                    const idx = e.currentTarget.dataset.idx;
-                    cart.splice(idx, 1);
-                    updateCartUI();
-                });
-            });
-
-            // Calcular Descuento y Total
-            const discount = parseFloat(discountInput.value) || 0;
-            const total = Math.max(0, subtotal - discount);
-
-            subtotalLabel.textContent = `$${subtotal.toLocaleString('es-CO', {minimumFractionDigits: 2})}`;
-            discountLabel.textContent = `-$${discount.toLocaleString('es-CO', {minimumFractionDigits: 2})}`;
-            totalLabel.textContent = `$${total.toLocaleString('es-CO', {minimumFractionDigits: 2})}`;
-
-            itemsJsonInput.value = JSON.stringify(cart);
+            updateTotals(subtotal);
+            itemsJsonInput.value = JSON.stringify(cart.map(i => ({ product_id: i.product_id, quantity: i.quantity })));
             btnSubmit.disabled = false;
         }
 
-        // Filtro buscador
-        searchInput.addEventListener('input', (e) => {
-            renderCatalog(e.target.value);
+        // Eventos
+        searchInput.addEventListener('input', renderCatalog);
+
+        document.querySelectorAll('#posCategoryPills .cat-pill').forEach(pill => {
+            pill.addEventListener('click', () => {
+                document.querySelectorAll('#posCategoryPills .cat-pill').forEach(b => b.classList.remove('active'));
+                pill.classList.add('active');
+                selectedCategory = pill.dataset.cat || '';
+                renderCatalog();
+            });
         });
 
-        // Recalcular al cambiar descuento
         discountInput.addEventListener('input', () => {
-            updateCartUI();
+            const subtotal = cart.reduce((acc, i) => acc + i.price * i.quantity, 0);
+            updateTotals(subtotal);
         });
 
-        // Vaciar Carrito
+        cashReceivedInput.addEventListener('input', () => {
+            const subtotal = cart.reduce((acc, i) => acc + i.price * i.quantity, 0);
+            updateTotals(subtotal);
+        });
+
         btnEmptyCart.addEventListener('click', () => {
-            if (cart.length > 0 && confirm('¿Desea vaciar todos los artículos del carrito actual?')) {
-                cart = [];
-                updateCartUI();
+            if (cart.length === 0) return;
+            cart = [];
+            updateCartUI();
+            window.StoreFlowToast('Carrito vaciado.', 'info');
+        });
+
+        paymentSelect.addEventListener('change', () => {
+            const method = paymentSelect.value;
+            const isCreditOrPartial = method === 'credit' || method === 'partial';
+            creditExtras.classList.toggle('d-none', !isCreditOrPartial);
+            initialPaymentGroup.classList.toggle('d-none', method !== 'partial');
+            cashReceivedGroup.classList.toggle('d-none', method !== 'cash');
+            if (method !== 'partial') initialPaymentInput.value = '0.00';
+            const subtotal = cart.reduce((acc, i) => acc + i.price * i.quantity, 0);
+            updateTotals(subtotal);
+        });
+
+        checkoutForm.addEventListener('submit', (e) => {
+            const method = paymentSelect.value;
+            if ((method === 'credit' || method === 'partial') && !customerSelect.value) {
+                e.preventDefault();
+                window.StoreFlowToast('Debe seleccionar un cliente registrado para ventas a crédito o pago parcial.', 'danger');
+                customerSelect.focus();
             }
         });
 
-        // Mostrar/ocultar abono inicial si es Pago Parcial
-        const paymentSelect = document.getElementById('posPaymentMethod');
-        const initialPaymentGroup = document.getElementById('posInitialPaymentGroup');
-        const initialPaymentInput = document.getElementById('posInitialPaymentInput');
-        if (paymentSelect) {
-            paymentSelect.addEventListener('change', () => {
-                if (paymentSelect.value === 'partial') {
-                    initialPaymentGroup.classList.remove('d-none');
-                } else {
-                    initialPaymentGroup.classList.add('d-none');
-                    initialPaymentInput.value = '0.00';
-                }
-            });
-        }
-
-        // Inicializar catálogo
         renderCatalog();
     });
 </script>

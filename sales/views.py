@@ -1,18 +1,21 @@
 import json
-from decimal import Decimal
+from datetime import date
+from decimal import Decimal, InvalidOperation
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Q, Sum
-from django.http import JsonResponse
-from django.utils import timezone
+from django.views.decorators.http import require_POST
 
 from .models import Sale, SaleItem
-from inventory.models import Product, InventoryMovement
+from inventory.models import Product, Category, InventoryMovement
 from customers.models import Customer
 from core.decorators import admin_required
+
+
+VALID_SALE_PAYMENT_METHODS = {choice[0] for choice in Sale.PAYMENT_METHOD_CHOICES}
 
 
 @login_required
@@ -21,29 +24,59 @@ def pos_view(request):
     Punto de Venta (POS) interactivo para registrar ventas con múltiples productos.
     """
     if request.method == 'POST':
-        # Procesar venta
         try:
             with transaction.atomic():
                 customer_id = request.POST.get('customer_id')
                 payment_method = request.POST.get('payment_method', Sale.PAYMENT_CASH)
                 discount_raw = request.POST.get('discount', '0')
                 notes = request.POST.get('notes', '').strip()
+                due_date_raw = request.POST.get('due_date', '').strip()
                 items_json = request.POST.get('items_json', '[]')
 
-                items_data = json.loads(items_json)
-                if not items_data:
-                    messages.error(request, 'Debe agregar al menos un producto a la venta.')
-                    return redirect('sales:pos')
+                if payment_method not in VALID_SALE_PAYMENT_METHODS:
+                    raise ValueError('Método de pago inválido.')
 
-                discount = Decimal(str(discount_raw or 0))
+                try:
+                    items_data = json.loads(items_json)
+                except json.JSONDecodeError:
+                    raise ValueError('Formato de artículos inválido.')
+
+                if not isinstance(items_data, list) or not items_data:
+                    raise ValueError('Debe agregar al menos un producto a la venta.')
+
+                try:
+                    discount = Decimal(str(discount_raw or 0))
+                except InvalidOperation:
+                    raise ValueError('El descuento ingresado no es un número válido.')
                 if discount < Decimal('0.00'):
-                    discount = Decimal('0.00')
+                    raise ValueError('El descuento no puede ser negativo.')
+
+                due_date = None
+                if due_date_raw:
+                    try:
+                        due_date = date.fromisoformat(due_date_raw)
+                    except ValueError:
+                        raise ValueError('La fecha de vencimiento ingresada no es válida.')
 
                 customer = None
                 if customer_id:
                     customer = Customer.objects.filter(id=customer_id, is_active=True).first()
 
-                # Crear cabecera de venta
+                # Consolidar cantidades por producto para evitar duplicados en el carrito
+                consolidated = {}
+                for item in items_data:
+                    prod_id = item.get('product_id')
+                    try:
+                        qty = int(item.get('quantity', 0))
+                    except (TypeError, ValueError):
+                        raise ValueError('Cantidad de producto inválida.')
+                    if qty <= 0:
+                        continue
+                    consolidated[prod_id] = consolidated.get(prod_id, 0) + qty
+
+                if not consolidated:
+                    raise ValueError('Debe incluir al menos un producto con cantidad mayor a cero.')
+
                 sale = Sale.objects.create(
                     invoice_number=Sale.generate_next_invoice_number(),
                     customer=customer,
@@ -55,19 +88,16 @@ def pos_view(request):
 
                 subtotal_calc = Decimal('0.00')
 
-                # Procesar cada artículo del carrito
-                for item in items_data:
-                    prod_id = item.get('product_id')
-                    qty = int(item.get('quantity', 1))
-                    
-                    if qty <= 0:
-                        continue
-
-                    # Bloquear producto para actualización concurrente
-                    product = Product.objects.select_for_update().get(id=prod_id, is_active=True)
+                for prod_id, qty in consolidated.items():
+                    try:
+                        product = Product.objects.select_for_update().get(id=prod_id, is_active=True)
+                    except Product.DoesNotExist:
+                        raise ValueError('Uno de los productos seleccionados no existe o fue desactivado.')
 
                     if product.stock < qty:
-                        raise ValueError(f"Stock insuficiente para '{product.name}'. Disponible: {product.stock}, solicitado: {qty}")
+                        raise ValueError(
+                            f"Stock insuficiente para '{product.name}'. Disponible: {product.stock}, solicitado: {qty}."
+                        )
 
                     unit_price = product.sale_price
                     item_subtotal = unit_price * qty
@@ -81,7 +111,6 @@ def pos_view(request):
                         subtotal=item_subtotal
                     )
 
-                    # Descontar del inventario y registrar en Kardex
                     product.adjust_stock(
                         quantity=qty,
                         movement_type=InventoryMovement.MOVEMENT_OUT,
@@ -90,10 +119,13 @@ def pos_view(request):
                         notes=f"Cliente: {customer.name if customer else 'Consumidor Final'}"
                     )
 
-                # Calcular total final
+                if discount > subtotal_calc:
+                    discount = subtotal_calc
+                    sale.discount = discount
+
                 sale.subtotal = subtotal_calc
                 sale.total = max(Decimal('0.00'), subtotal_calc - discount)
-                sale.save(update_fields=['subtotal', 'total'])
+                sale.save(update_fields=['subtotal', 'discount', 'total'])
 
                 # Auto-crear cuenta por cobrar para ventas a crédito o pago parcial
                 if payment_method in [Sale.PAYMENT_CREDIT, Sale.PAYMENT_PARTIAL]:
@@ -101,9 +133,13 @@ def pos_view(request):
                         raise ValueError('Para ventas a crédito o pago parcial debe seleccionar un cliente registrado.')
 
                     from customers.models import CustomerDebt, CustomerPayment
-                    initial_payment = Decimal(str(request.POST.get('initial_payment', '0') or '0'))
+                    try:
+                        initial_payment = Decimal(str(request.POST.get('initial_payment', '0') or '0'))
+                    except InvalidOperation:
+                        raise ValueError('El abono inicial ingresado no es válido.')
+
                     if initial_payment < Decimal('0.00'):
-                        initial_payment = Decimal('0.00')
+                        raise ValueError('El abono inicial no puede ser negativo.')
                     if initial_payment > sale.total:
                         raise ValueError('El abono inicial no puede ser mayor al total de la venta.')
 
@@ -113,6 +149,7 @@ def pos_view(request):
                         total_amount=sale.total,
                         paid_amount=Decimal('0.00'),
                         pending_balance=sale.total,
+                        due_date=due_date,
                     )
                     if payment_method == Sale.PAYMENT_PARTIAL and initial_payment > Decimal('0.00'):
                         debt.register_payment(
@@ -122,8 +159,7 @@ def pos_view(request):
                             notes=f'Abono inicial en POS - Factura #{sale.invoice_number}',
                         )
 
-                # Registrar movimiento financiero solo si entra dinero (contado/transferencia).
-                # Si es crédito, se registra al momento de recibir abonos; si es parcial, register_payment ya lo registra.
+                # Registrar movimiento financiero solo si entra dinero de contado/transferencia
                 if payment_method in [Sale.PAYMENT_CASH, Sale.PAYMENT_TRANSFER] and sale.total > Decimal('0.00'):
                     from finance.models import FinancialCategory, FinancialMovement
                     category = FinancialCategory.get_or_create_system_category(
@@ -154,17 +190,17 @@ def pos_view(request):
             messages.error(request, f'Error al procesar la venta: {str(e)}')
             return redirect('sales:pos')
 
-    # Vista GET: preparar catálogo y clientes para el POS
     products = Product.objects.filter(is_active=True, stock__gt=0).select_related('category')
     customers = Customer.objects.filter(is_active=True)
+    categories = Category.objects.filter(is_active=True, products__is_active=True, products__stock__gt=0).distinct()
 
-    # Serializar productos para búsqueda reactiva en frontend
     products_catalog = [
         {
             'id': p.id,
             'name': p.name,
             'sku': p.sku,
             'category': p.category.name,
+            'category_id': p.category_id,
             'price': float(p.sale_price),
             'stock': p.stock,
         }
@@ -174,7 +210,8 @@ def pos_view(request):
     context = {
         'title': 'Punto de Venta (POS)',
         'customers': customers,
-        'products_catalog_json': json.dumps(products_catalog),
+        'categories': categories,
+        'products_catalog': products_catalog,
         'next_invoice': Sale.generate_next_invoice_number(),
     }
     return render(request, 'sales/pos.html', context)
@@ -208,7 +245,6 @@ def sale_list(request):
     if date_filter:
         sales = sales.filter(date__date=date_filter)
 
-    # Totales del conjunto filtrado
     total_amount = sales.filter(status=Sale.STATUS_COMPLETED).aggregate(total=Sum('total'))['total'] or Decimal('0.00')
 
     paginator = Paginator(sales, 20)
@@ -246,24 +282,26 @@ def sale_detail(request, pk):
 
 @login_required
 @admin_required
+@require_POST
 def sale_cancel(request, pk):
     """
     Anula una venta y devuelve automáticamente los productos al inventario.
     """
     sale = get_object_or_404(Sale, pk=pk)
+    reason = request.POST.get('cancellation_reason', '').strip()
+    if not reason:
+        messages.error(request, 'Debe especificar el motivo de anulación de la venta.')
+        return redirect('sales:sale_detail', pk=sale.pk)
 
-    if request.method == 'POST':
-        reason = request.POST.get('cancellation_reason', '').strip()
-        if not reason:
-            messages.error(request, 'Debe especificar el motivo de anulación de la venta.')
-            return redirect('sales:sale_detail', pk=sale.pk)
-
-        try:
-            sale.cancel(user=request.user, reason=reason)
-            messages.warning(request, f'La venta #{sale.invoice_number} ha sido anulada y las unidades fueron reincorporadas al inventario.')
-        except ValueError as e:
-            messages.error(request, str(e))
-        except Exception as e:
-            messages.error(request, f'Error al anular la venta: {str(e)}')
+    try:
+        sale.cancel(user=request.user, reason=reason)
+        messages.warning(
+            request,
+            f'La venta #{sale.invoice_number} ha sido anulada y las unidades fueron reincorporadas al inventario.'
+        )
+    except ValueError as e:
+        messages.error(request, str(e))
+    except Exception as e:
+        messages.error(request, f'Error al anular la venta: {str(e)}')
 
     return redirect('sales:sale_detail', pk=sale.pk)

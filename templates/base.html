@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="X-UA-Compatible" content="ie=edge">
-    <title>{% block title %}StoreFlow - Sistema de Gestión{% endblock %}</title>
+    <title>{% block title %}StoreFlow — Sistema de Gestión{% endblock %}</title>
 
     <!-- Bootstrap 5.3 CSS -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
@@ -13,17 +13,17 @@
     <!-- Bootstrap Icons -->
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
 
-    <!-- Google Fonts: Inter -->
+    <!-- Google Fonts: Plus Jakarta Sans & DM Sans -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
 
     <!-- Custom CSS -->
     <link rel="stylesheet" href="{% static 'css/styles.css' %}">
 
     {% block extra_css %}{% endblock %}
 </head>
-<body class="bg-light">
+<body>
 
     <div class="app-layout" id="appLayout">
         <!-- Sidebar Navigation -->
@@ -36,7 +36,10 @@
 
             <!-- Main Content Area -->
             <main class="content-wrapper flex-grow-1 p-3 p-md-4">
-                <div class="container-fluid">
+                <div class="container-fluid px-0 px-md-1">
+                    <!-- Breadcrumb opcional -->
+                    {% block breadcrumb %}{% endblock %}
+
                     <!-- Global Messages / Alerts -->
                     {% include 'includes/messages.html' %}
 
@@ -46,12 +49,36 @@
             </main>
 
             <!-- Footer -->
-            <footer class="app-footer bg-white border-top py-3 px-4 text-center text-md-between d-flex flex-column flex-md-row justify-content-between align-items-center text-muted small">
-                <span>&copy; {% now "Y" %} StoreFlow. Todos los derechos reservados.</span>
-                <span class="mt-2 mt-md-0">Desarrollado con Django & Bootstrap 5</span>
+            <footer class="app-footer py-3 px-4 d-flex flex-column flex-md-row justify-content-between align-items-center text-muted">
+                <span>&copy; {% now "Y" %} <strong>StoreFlow</strong> — Gestión Comercial</span>
+                <span class="mt-1 mt-md-0">Versión 2.0</span>
             </footer>
         </div>
     </div>
+
+    <!-- Global Confirmation Modal -->
+    <div class="modal fade" id="sfConfirmModal" tabindex="-1" aria-labelledby="sfConfirmModalTitle" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-sm">
+            <div class="modal-content border-0 shadow-lg rounded-3">
+                <div class="modal-header border-bottom-0 pb-1">
+                    <h6 class="modal-title fw-bold text-dark d-flex align-items-center gap-2" id="sfConfirmModalTitle">
+                        <i class="bi bi-exclamation-triangle-fill text-warning"></i> Confirmar acción
+                    </h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body pt-2 pb-3 text-secondary small" id="sfConfirmModalMessage">
+                    ¿Está seguro de continuar con esta acción?
+                </div>
+                <div class="modal-footer border-top-0 pt-0 gap-2">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="button" class="btn btn-sm btn-danger fw-semibold" id="sfConfirmModalAccept">Confirmar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Global Toast Container -->
+    <div class="toast-container position-fixed bottom-0 end-0 p-3" id="sfToastContainer" style="z-index: 1080;"></div>
 
     <!-- Modals Block -->
     {% block modals %}{% endblock %}

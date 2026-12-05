@@ -1,236 +1,204 @@
 {% extends 'base.html' %}
 {% load static %}
 
-{% block title %}Dashboard - StoreFlow{% endblock %}
+{% block title %}Dashboard — StoreFlow{% endblock %}
 
 {% block content %}
-<!-- Header del Dashboard -->
-<div class="row mb-4">
-    <div class="col-12">
-        <div class="card border-0 shadow-sm p-4 bg-white">
-            <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
-                <div>
-                    <h3 class="fw-bold mb-1 text-dark">
-                        ¡Hola, {{ user.first_name|default:user.username }}! 👋
-                    </h3>
-                    <p class="text-muted mb-0">
-                        Resumen general y estado operativo de la tienda. 
-                        <span class="text-dark fw-semibold ms-1"><i class="bi bi-calendar3 me-1"></i>{% now "l, j \d\e F \d\e Y" %}</span>
-                    </p>
-                </div>
-                <div class="d-flex align-items-center gap-2">
-                    {% if user.profile.is_admin %}
-                        <span class="badge bg-primary fs-6 px-3 py-2">
-                            <i class="bi bi-shield-check me-1"></i> Rol: Administrador
-                        </span>
-                    {% else %}
-                        <span class="badge bg-info fs-6 px-3 py-2">
-                            <i class="bi bi-person-badge me-1"></i> Rol: Empleado
-                        </span>
-                    {% endif %}
-                </div>
-            </div>
-        </div>
+<!-- Encabezado del Dashboard -->
+<div class="sf-page-header d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+    <div>
+        <h1 class="sf-page-title">
+            Hola, {{ user.first_name|default:user.username }}
+        </h1>
+        <p class="sf-page-subtitle">
+            Resumen operativo y financiero al <span class="text-dark fw-medium">{% now "l, j \d\e F \d\e Y" %}</span>
+        </p>
+    </div>
+    <div class="d-flex flex-wrap align-items-center gap-2">
+        <a href="{% url 'sales:pos' %}" class="btn btn-primary btn-sm px-3 py-2 fw-semibold">
+            <i class="bi bi-cart-plus me-1"></i> Abrir POS
+        </a>
+        {% if user.profile.is_admin %}
+            <a href="{% url 'reports:dashboard' %}" class="btn btn-outline-secondary btn-sm px-3 py-2">
+                <i class="bi bi-bar-chart-line me-1"></i> Ver reportes
+            </a>
+        {% endif %}
     </div>
 </div>
 
-<!-- Fila 1: Indicadores Financieros Clave -->
+<!-- Franja 1: Libro Financiero Unificado (KPIs Principales) -->
+<section class="sf-ledger-strip" aria-label="Resumen financiero principal">
+    <div class="sf-ledger-cell is-featured">
+        <div class="sf-ledger-label">Ventas de hoy</div>
+        <div class="sf-ledger-value text-primary">${{ metrics.sales_today|floatformat:2 }}</div>
+        <div class="sf-ledger-meta">
+            {{ metrics.sales_today_count }} factura{{ metrics.sales_today_count|pluralize }} registrada{{ metrics.sales_today_count|pluralize }} hoy
+        </div>
+    </div>
+
+    <div class="sf-ledger-cell">
+        <div class="sf-ledger-label">Ingresos del mes</div>
+        <div class="sf-ledger-value text-success">${{ metrics.income_month|floatformat:2 }}</div>
+        <div class="sf-ledger-meta">Contado, abonos y otros ingresos</div>
+    </div>
+
+    <div class="sf-ledger-cell">
+        <div class="sf-ledger-label">Gastos del mes</div>
+        <div class="sf-ledger-value text-danger">${{ metrics.expenses_month|floatformat:2 }}</div>
+        <div class="sf-ledger-meta">Compras y gastos operativos</div>
+    </div>
+
+    <div class="sf-ledger-cell">
+        <div class="sf-ledger-label">Ganancia neta del mes</div>
+        <div class="sf-ledger-value {% if metrics.estimated_profit < 0 %}text-danger{% endif %}">
+            ${{ metrics.estimated_profit|floatformat:2 }}
+        </div>
+        <div class="sf-ledger-meta">Ingresos recibidos menos egresos</div>
+    </div>
+</section>
+
+<!-- Franja 2: Indicadores Operativos (Inventario y Cartera) -->
 <div class="row g-3 mb-4">
-    <!-- Ventas del Día -->
-    <div class="col-12 col-sm-6 col-xl-3">
-        <div class="card h-100 border-0 shadow-sm border-start border-4 border-primary">
-            <div class="card-body">
-                <div class="d-flex align-items-center justify-content-between text-muted mb-2">
-                    <span class="small fw-semibold text-uppercase">Ventas de Hoy</span>
-                    <span class="badge bg-primary-subtle text-primary p-2 rounded-3">
-                        <i class="bi bi-cart-check fs-5"></i>
-                    </span>
-                </div>
-                <h3 class="fw-bold text-dark mb-1">${{ metrics.sales_today|floatformat:2 }}</h3>
-                <span class="text-muted small"><i class="bi bi-clock-history me-1"></i>Cierre en tiempo real</span>
+    <div class="col-12 col-sm-6 col-lg-3">
+        <a href="{% url 'inventory:product_list' %}" class="sf-op-tile is-positive">
+            <div class="sf-op-tile-label">
+                <span>Valor del inventario</span>
+                <i class="bi bi-boxes"></i>
             </div>
-        </div>
+            <div class="sf-op-tile-value">${{ metrics.inventory_cost_value|floatformat:2 }}</div>
+            <div class="sf-op-tile-meta">
+                {{ metrics.total_products }} productos, {{ metrics.inventory_total_units }} uds (venta ${{ metrics.inventory_sale_value|floatformat:0 }})
+            </div>
+        </a>
     </div>
 
-    <!-- Ingresos del Mes -->
-    <div class="col-12 col-sm-6 col-xl-3">
-        <div class="card h-100 border-0 shadow-sm border-start border-4 border-success">
-            <div class="card-body">
-                <div class="d-flex align-items-center justify-content-between text-muted mb-2">
-                    <span class="small fw-semibold text-uppercase">Ingresos del Mes</span>
-                    <span class="badge bg-success-subtle text-success p-2 rounded-3">
-                        <i class="bi bi-graph-up-arrow fs-5"></i>
-                    </span>
-                </div>
-                <h3 class="fw-bold text-success mb-1">${{ metrics.income_month|floatformat:2 }}</h3>
-                <span class="text-muted small"><i class="bi bi-arrow-down-left text-success me-1"></i>Dinero efectivamente recibido</span>
+    <div class="col-12 col-sm-6 col-lg-3">
+        <a href="{% url 'inventory:product_list' %}?stock_status=low" class="sf-op-tile {% if metrics.low_stock_count > 0 %}is-alert{% else %}is-positive{% endif %}">
+            <div class="sf-op-tile-label">
+                <span>Stock bajo o crítico</span>
+                <i class="bi bi-exclamation-triangle"></i>
             </div>
-        </div>
-    </div>
-
-    <!-- Egresos del Mes -->
-    <div class="col-12 col-sm-6 col-xl-3">
-        <div class="card h-100 border-0 shadow-sm border-start border-4 border-danger">
-            <div class="card-body">
-                <div class="d-flex align-items-center justify-content-between text-muted mb-2">
-                    <span class="small fw-semibold text-uppercase">Egresos del Mes</span>
-                    <span class="badge bg-danger-subtle text-danger p-2 rounded-3">
-                        <i class="bi bi-graph-down-arrow fs-5"></i>
-                    </span>
-                </div>
-                <h3 class="fw-bold text-danger mb-1">${{ metrics.expenses_month|floatformat:2 }}</h3>
-                <span class="text-muted small"><i class="bi bi-arrow-up-right text-danger me-1"></i>Gastos y pagos a proveedores</span>
+            <div class="sf-op-tile-value {% if metrics.low_stock_count > 0 %}text-warning{% else %}text-success{% endif %}">
+                {{ metrics.low_stock_count }}
             </div>
-        </div>
-    </div>
-
-    <!-- Ganancia Estimada -->
-    <div class="col-12 col-sm-6 col-xl-3">
-        <div class="card h-100 border-0 shadow-sm border-start border-4 border-info">
-            <div class="card-body">
-                <div class="d-flex align-items-center justify-content-between text-muted mb-2">
-                    <span class="small fw-semibold text-uppercase">Ganancia Estimada</span>
-                    <span class="badge bg-info-subtle text-info p-2 rounded-3">
-                        <i class="bi bi-cash-coin fs-5"></i>
-                    </span>
-                </div>
-                <h3 class="fw-bold text-dark mb-1">${{ metrics.estimated_profit|floatformat:2 }}</h3>
-                <span class="text-muted small">Ingresos netos - Egresos</span>
-            </div>
-        </div>
-    </div>
-</div>
-
-<!-- Fila 2: Indicadores de Inventario y Cartera -->
-<div class="row g-3 mb-4">
-    <!-- Productos Registrados -->
-    <div class="col-12 col-sm-6 col-xl-3">
-        <div class="card h-100 border-0 shadow-sm">
-            <div class="card-body">
-                <div class="d-flex align-items-center justify-content-between text-muted mb-2">
-                    <span class="small fw-semibold text-uppercase">Catálogo de Productos</span>
-                    <span class="badge bg-light text-secondary p-2 rounded-3 border">
-                        <i class="bi bi-boxes fs-5"></i>
-                    </span>
-                </div>
-                <h4 class="fw-bold text-dark mb-1">{{ metrics.total_products }}</h4>
-                <span class="text-muted small">Productos activos en stock</span>
-            </div>
-        </div>
-    </div>
-
-    <!-- Alertas de Stock Bajo -->
-    <div class="col-12 col-sm-6 col-xl-3">
-        <div class="card h-100 border-0 shadow-sm">
-            <div class="card-body">
-                <div class="d-flex align-items-center justify-content-between text-muted mb-2">
-                    <span class="small fw-semibold text-uppercase">Bajo Inventario</span>
-                    <span class="badge bg-warning-subtle text-warning p-2 rounded-3">
-                        <i class="bi bi-exclamation-triangle-fill fs-5"></i>
-                    </span>
-                </div>
-                <h4 class="fw-bold text-dark mb-1">{{ metrics.low_stock_count }}</h4>
+            <div class="sf-op-tile-meta">
                 {% if metrics.low_stock_count > 0 %}
-                    <span class="badge bg-danger-subtle text-danger">Requiere reabastecimiento</span>
+                    Requiere reabastecimiento
                 {% else %}
-                    <span class="badge bg-success-subtle text-success">Inventario al día</span>
+                    Todos los productos sobre el mínimo
                 {% endif %}
             </div>
-        </div>
+        </a>
     </div>
 
-    <!-- Cuentas por Cobrar (Clientes) -->
-    <div class="col-12 col-sm-6 col-xl-3">
-        <div class="card h-100 border-0 shadow-sm">
-            <div class="card-body">
-                <div class="d-flex align-items-center justify-content-between text-muted mb-2">
-                    <span class="small fw-semibold text-uppercase">Por Cobrar (Clientes)</span>
-                    <span class="badge bg-primary-subtle text-primary p-2 rounded-3">
-                        <i class="bi bi-wallet2 fs-5"></i>
-                    </span>
-                </div>
-                <h4 class="fw-bold text-primary mb-1">${{ metrics.pending_receivables|floatformat:2 }}</h4>
-                <span class="text-muted small">Créditos pendientes de abono</span>
+    <div class="col-12 col-sm-6 col-lg-3">
+        <a href="{% url 'customers:debt_list' %}" class="sf-op-tile {% if metrics.overdue_receivables_count > 0 %}is-danger{% endif %}">
+            <div class="sf-op-tile-label">
+                <span>Por cobrar a clientes</span>
+                <i class="bi bi-wallet2"></i>
             </div>
-        </div>
+            <div class="sf-op-tile-value">${{ metrics.pending_receivables|floatformat:2 }}</div>
+            <div class="sf-op-tile-meta">
+                {% if metrics.overdue_receivables_count > 0 %}
+                    <span class="text-danger fw-semibold">{{ metrics.overdue_receivables_count }} vencida{{ metrics.overdue_receivables_count|pluralize }}</span>
+                {% else %}
+                    Créditos activos de clientes
+                {% endif %}
+            </div>
+        </a>
     </div>
 
-    <!-- Cuentas por Pagar (Proveedores) -->
-    <div class="col-12 col-sm-6 col-xl-3">
-        <div class="card h-100 border-0 shadow-sm">
-            <div class="card-body">
-                <div class="d-flex align-items-center justify-content-between text-muted mb-2">
-                    <span class="small fw-semibold text-uppercase">Por Pagar (Proveedores)</span>
-                    <span class="badge bg-warning-subtle text-dark p-2 rounded-3">
-                        <i class="bi bi-building fs-5"></i>
-                    </span>
-                </div>
-                <h4 class="fw-bold text-dark mb-1">${{ metrics.pending_payables|floatformat:2 }}</h4>
-                <span class="text-muted small">Obligaciones comerciales</span>
+    <div class="col-12 col-sm-6 col-lg-3">
+        <a href="{% if user.profile.is_admin %}{% url 'suppliers:debt_list' %}{% else %}#{% endif %}" class="sf-op-tile {% if metrics.overdue_payables_count > 0 %}is-danger{% endif %}">
+            <div class="sf-op-tile-label">
+                <span>Por pagar a proveedores</span>
+                <i class="bi bi-building"></i>
             </div>
-        </div>
+            <div class="sf-op-tile-value">${{ metrics.pending_payables|floatformat:2 }}</div>
+            <div class="sf-op-tile-meta">
+                {% if metrics.overdue_payables_count > 0 %}
+                    <span class="text-danger fw-semibold">{{ metrics.overdue_payables_count }} vencida{{ metrics.overdue_payables_count|pluralize }}</span>
+                {% else %}
+                    Obligaciones comerciales vigentes
+                {% endif %}
+            </div>
+        </a>
     </div>
 </div>
 
-<!-- Gráfica de Finanzas y Accesos Rápidos -->
+<!-- Fila 3: Gráfica Financiera y Accesos Rápidos -->
 <div class="row g-4 mb-4">
-    <!-- Gráfica de Ingresos vs Gastos -->
     <div class="col-12 col-lg-8">
-        <div class="card border-0 shadow-sm h-100">
-            <div class="card-header bg-white py-3 border-bottom d-flex align-items-center justify-content-between">
-                <h5 class="card-title fw-bold mb-0 text-dark">
-                    <i class="bi bi-bar-chart-fill text-primary me-2"></i> Flujo Financiero (Últimos 6 Meses)
-                </h5>
-                <span class="badge bg-light text-secondary border">Ingresos vs Gastos</span>
+        <div class="card h-100 d-flex flex-column">
+            <div class="card-header d-flex align-items-center justify-content-between gap-2">
+                <div class="min-w-0">
+                    <h6 class="fw-bold mb-0 text-dark">Flujo financiero de los últimos 6 meses</h6>
+                    <small class="text-muted">Comparativa mensual de ingresos, egresos y balance neto</small>
+                </div>
+                {% if user.profile.is_admin %}
+                    <a href="{% url 'finance:movement_list' %}" class="btn btn-sm btn-light flex-shrink-0">
+                        Ver finanzas
+                    </a>
+                {% endif %}
             </div>
-            <div class="card-body p-4">
-                <div style="height: 280px; position: relative;">
+            <div class="card-body p-3 p-md-4 d-flex flex-column flex-grow-1">
+                <div class="flex-grow-1" style="min-height: 290px; position: relative;">
                     <canvas id="financialChart"></canvas>
                 </div>
             </div>
         </div>
     </div>
 
-    <!-- Panel de Accesos Rápidos -->
     <div class="col-12 col-lg-4">
-        <div class="card border-0 shadow-sm h-100">
-            <div class="card-header bg-white py-3 border-bottom">
-                <h5 class="card-title fw-bold mb-0 text-dark">
-                    <i class="bi bi-lightning-charge-fill text-warning me-2"></i> Accesos Rápidos
-                </h5>
+        <div class="card h-100">
+            <div class="card-header">
+                <h6 class="fw-bold mb-0 text-dark">Accesos rápidos</h6>
             </div>
-            <div class="card-body d-flex flex-column justify-content-around gap-2">
-                <a href="{% url 'sales:pos' %}" class="btn btn-outline-success p-3 text-start d-flex align-items-center rounded-3">
-                    <i class="bi bi-cart-plus fs-3 me-3"></i>
+            <div class="card-body d-flex flex-column gap-2 p-3">
+                <a href="{% url 'sales:pos' %}" class="sf-quick-action">
+                    <span class="sf-quick-action-icon"><i class="bi bi-cart-plus"></i></span>
                     <div>
-                        <div class="fw-bold">Nueva Venta (POS)</div>
-                        <small class="text-muted">Abrir punto de venta y registrar salida</small>
+                        <div class="fw-semibold small">Nueva venta (POS)</div>
+                        <div class="text-muted" style="font-size: 0.76rem;">Facturar y descontar inventario</div>
                     </div>
+                    <i class="bi bi-chevron-right ms-auto text-muted small"></i>
                 </a>
 
-                <a href="{% url 'inventory:product_create' %}" class="btn btn-outline-primary p-3 text-start d-flex align-items-center rounded-3">
-                    <i class="bi bi-box-seam fs-3 me-3"></i>
+                <a href="{% url 'customers:customer_create' %}" class="sf-quick-action">
+                    <span class="sf-quick-action-icon"><i class="bi bi-person-plus"></i></span>
                     <div>
-                        <div class="fw-bold">Registrar Producto</div>
-                        <small class="text-muted">Agregar artículo al inventario</small>
+                        <div class="fw-semibold small">Registrar cliente</div>
+                        <div class="text-muted" style="font-size: 0.76rem;">Crear cliente para ventas o crédito</div>
                     </div>
-                </a>
-
-                <a href="{% url 'customers:customer_create' %}" class="btn btn-outline-info p-3 text-start d-flex align-items-center rounded-3">
-                    <i class="bi bi-person-plus fs-3 me-3"></i>
-                    <div>
-                        <div class="fw-bold">Nuevo Cliente</div>
-                        <small class="text-muted">Registrar cliente para ventas a crédito</small>
-                    </div>
+                    <i class="bi bi-chevron-right ms-auto text-muted small"></i>
                 </a>
 
                 {% if user.profile.is_admin %}
-                    <a href="#" class="btn btn-outline-danger p-3 text-start d-flex align-items-center rounded-3">
-                        <i class="bi bi-arrow-down-circle fs-3 me-3"></i>
+                    <a href="{% url 'inventory:product_create' %}" class="sf-quick-action">
+                        <span class="sf-quick-action-icon"><i class="bi bi-box-seam"></i></span>
                         <div>
-                            <div class="fw-bold">Registrar Egreso</div>
-                            <small class="text-muted">Servicios, arriendo o gastos varios</small>
+                            <div class="fw-semibold small">Registrar producto</div>
+                            <div class="text-muted" style="font-size: 0.76rem;">Agregar artículo al catálogo</div>
                         </div>
+                        <i class="bi bi-chevron-right ms-auto text-muted small"></i>
+                    </a>
+
+                    <a href="{% url 'suppliers:purchase_create' %}" class="sf-quick-action">
+                        <span class="sf-quick-action-icon"><i class="bi bi-truck"></i></span>
+                        <div>
+                            <div class="fw-semibold small">Registrar compra</div>
+                            <div class="text-muted" style="font-size: 0.76rem;">Abastecer stock desde proveedor</div>
+                        </div>
+                        <i class="bi bi-chevron-right ms-auto text-muted small"></i>
+                    </a>
+
+                    <a href="{% url 'finance:movement_create' %}?type=expense" class="sf-quick-action">
+                        <span class="sf-quick-action-icon"><i class="bi bi-dash-circle"></i></span>
+                        <div>
+                            <div class="fw-semibold small">Registrar egreso</div>
+                            <div class="text-muted" style="font-size: 0.76rem;">Arriendo, servicios o gastos varios</div>
+                        </div>
+                        <i class="bi bi-chevron-right ms-auto text-muted small"></i>
                     </a>
                 {% endif %}
             </div>
@@ -238,43 +206,57 @@
     </div>
 </div>
 
-<!-- Tablas Inferiores: Últimas Ventas y Alertas de Inventario -->
-<div class="row g-4">
-    <!-- Últimas Ventas -->
+<!-- Fila 4: Últimas Ventas y Alertas de Stock Bajo -->
+<div class="row g-4 mb-4">
     <div class="col-12 col-lg-7">
-        <div class="card border-0 shadow-sm h-100">
-            <div class="card-header bg-white py-3 border-bottom d-flex align-items-center justify-content-between">
-                <h5 class="card-title fw-bold mb-0 text-dark">
-                    <i class="bi bi-clock-history text-success me-2"></i> Últimas Ventas Realizadas
-                </h5>
-                <a href="#" class="btn btn-sm btn-outline-secondary">Ver todas</a>
+        <div class="card h-100">
+            <div class="card-header d-flex align-items-center justify-content-between">
+                <h6 class="fw-bold mb-0 text-dark">Últimas ventas realizadas</h6>
+                <a href="{% url 'sales:sale_list' %}" class="btn btn-sm btn-light">Ver todas</a>
             </div>
             <div class="card-body p-0">
                 <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0">
-                        <thead class="table-light">
+                    <table class="table table-hover align-middle">
+                        <thead>
                             <tr>
-                                <th>Factura</th>
+                                <th class="ps-3">Factura</th>
                                 <th>Cliente</th>
                                 <th>Método</th>
-                                <th>Total</th>
-                                <th>Estado</th>
+                                <th class="text-end">Total</th>
+                                <th class="text-center pe-3">Estado</th>
                             </tr>
                         </thead>
                         <tbody>
                             {% for sale in recent_sales %}
                                 <tr>
-                                    <td class="fw-bold">#{{ sale.invoice_number }}</td>
+                                    <td class="ps-3 text-nowrap">
+                                        <a href="{% url 'sales:sale_detail' sale.pk %}" class="fw-semibold text-primary text-decoration-none font-monospace">
+                                            #{{ sale.invoice_number }}
+                                        </a>
+                                        <div class="text-muted" style="font-size: 0.74rem;">{{ sale.date|date:"d/m H:i" }}</div>
+                                    </td>
                                     <td>{{ sale.customer.name|default:"Consumidor Final" }}</td>
                                     <td><span class="badge bg-light text-dark border">{{ sale.get_payment_method_display }}</span></td>
-                                    <td class="fw-bold text-success">${{ sale.total|floatformat:2 }}</td>
-                                    <td><span class="badge bg-success-subtle text-success">Completada</span></td>
+                                    <td class="text-end fw-bold tabular-nums {% if sale.status == 'cancelled' %}text-muted text-decoration-line-through{% else %}text-dark{% endif %}">
+                                        ${{ sale.total|floatformat:2 }}
+                                    </td>
+                                    <td class="text-center pe-3">
+                                        {% if sale.status == 'completed' %}
+                                            <span class="badge bg-success-subtle text-success">Completada</span>
+                                        {% else %}
+                                            <span class="badge bg-secondary-subtle text-secondary">Anulada</span>
+                                        {% endif %}
+                                    </td>
                                 </tr>
                             {% empty %}
                                 <tr>
-                                    <td colspan="5" class="text-center py-4 text-muted">
-                                        <i class="bi bi-receipt fs-2 d-block mb-2 text-secondary"></i>
-                                        Aún no hay ventas registradas. Se habilitará el registro en la Fase 5.
+                                    <td colspan="5">
+                                        <div class="sf-empty-state">
+                                            <div class="sf-empty-state-icon"><i class="bi bi-receipt"></i></div>
+                                            <div class="fw-semibold text-dark mb-1">Sin ventas registradas aún</div>
+                                            <p class="small mb-3">Registra tu primera factura desde el Punto de Venta.</p>
+                                            <a href="{% url 'sales:pos' %}" class="btn btn-sm btn-primary">Abrir POS</a>
+                                        </div>
                                     </td>
                                 </tr>
                             {% endfor %}
@@ -285,40 +267,48 @@
         </div>
     </div>
 
-    <!-- Alertas de Stock Bajo -->
     <div class="col-12 col-lg-5">
-        <div class="card border-0 shadow-sm h-100">
-            <div class="card-header bg-white py-3 border-bottom d-flex align-items-center justify-content-between">
-                <h5 class="card-title fw-bold mb-0 text-dark">
-                    <i class="bi bi-exclamation-triangle text-warning me-2"></i> Stock Bajo / Crítico
-                </h5>
-                <span class="badge bg-warning-subtle text-warning">Alerta automática</span>
+        <div class="card h-100">
+            <div class="card-header d-flex align-items-center justify-content-between">
+                <h6 class="fw-bold mb-0 text-dark">Stock bajo o crítico</h6>
+                <a href="{% url 'inventory:product_list' %}?stock_status=low" class="btn btn-sm btn-light">Ver inventario</a>
             </div>
             <div class="card-body p-0">
                 <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0">
-                        <thead class="table-light">
+                    <table class="table table-hover align-middle">
+                        <thead>
                             <tr>
-                                <th>Producto</th>
+                                <th class="ps-3">Producto</th>
                                 <th class="text-center">Stock</th>
-                                <th class="text-center">Mínimo</th>
+                                <th class="text-center pe-3">Mínimo</th>
                             </tr>
                         </thead>
                         <tbody>
                             {% for item in low_stock_products %}
                                 <tr>
-                                    <td>
-                                        <div class="fw-semibold text-dark">{{ item.name }}</div>
-                                        <small class="text-muted">SKU: {{ item.sku }}</small>
+                                    <td class="ps-3">
+                                        <a href="{% url 'inventory:product_detail' item.pk %}" class="fw-semibold text-dark text-decoration-none d-block">
+                                            {{ item.name }}
+                                        </a>
+                                        <small class="text-muted font-monospace">{{ item.sku }}</small>
                                     </td>
-                                    <td class="text-center text-danger fw-bold">{{ item.stock }}</td>
-                                    <td class="text-center text-muted">{{ item.min_stock }}</td>
+                                    <td class="text-center">
+                                        {% if item.stock <= 0 %}
+                                            <span class="badge bg-danger">Agotado</span>
+                                        {% else %}
+                                            <span class="badge bg-warning-subtle text-warning fw-bold">{{ item.stock }} uds</span>
+                                        {% endif %}
+                                    </td>
+                                    <td class="text-center text-muted tabular-nums pe-3">{{ item.min_stock }}</td>
                                 </tr>
                             {% empty %}
                                 <tr>
-                                    <td colspan="3" class="text-center py-4 text-muted">
-                                        <i class="bi bi-check2-circle fs-2 d-block mb-2 text-success"></i>
-                                        Todo el inventario se encuentra en niveles adecuados.
+                                    <td colspan="3">
+                                        <div class="sf-empty-state">
+                                            <div class="sf-empty-state-icon text-success"><i class="bi bi-check2-circle"></i></div>
+                                            <div class="fw-semibold text-dark mb-1">Inventario al día</div>
+                                            <p class="small mb-0">Todos los productos activos superan su stock mínimo.</p>
+                                        </div>
                                     </td>
                                 </tr>
                             {% endfor %}
@@ -329,82 +319,194 @@
         </div>
     </div>
 </div>
+
+<!-- Fila 5: Últimos Movimientos de Inventario y Actividad Reciente -->
+<div class="row g-4">
+    <div class="col-12 col-lg-7">
+        <div class="card h-100">
+            <div class="card-header d-flex align-items-center justify-content-between">
+                <h6 class="fw-bold mb-0 text-dark">Últimos movimientos de inventario</h6>
+                <a href="{% url 'inventory:movement_list' %}" class="btn btn-sm btn-light">Ver Kardex</a>
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle">
+                        <thead>
+                            <tr>
+                                <th class="ps-3">Producto</th>
+                                <th>Tipo</th>
+                                <th class="text-center">Cantidad</th>
+                                <th class="text-center">Stock final</th>
+                                <th class="pe-3">Referencia</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for mov in recent_inventory_movements %}
+                                <tr>
+                                    <td class="ps-3">
+                                        <a href="{% url 'inventory:product_detail' mov.product_id %}" class="fw-semibold text-dark text-decoration-none d-block">
+                                            {{ mov.product.name }}
+                                        </a>
+                                        <small class="text-muted">{{ mov.created_at|date:"d/m/Y H:i" }}</small>
+                                    </td>
+                                    <td>
+                                        {% if mov.movement_type == 'in' %}
+                                            <span class="badge bg-success-subtle text-success">Entrada</span>
+                                        {% elif mov.movement_type == 'out' %}
+                                            <span class="badge bg-danger-subtle text-danger">Salida</span>
+                                        {% else %}
+                                            <span class="badge bg-primary-subtle text-primary">Ajuste</span>
+                                        {% endif %}
+                                    </td>
+                                    <td class="text-center fw-bold tabular-nums">{{ mov.quantity }}</td>
+                                    <td class="text-center tabular-nums text-muted">{{ mov.new_stock }}</td>
+                                    <td class="text-muted small pe-3 text-truncate" style="max-width: 190px;" title="{{ mov.reference }}">
+                                        {{ mov.reference }}
+                                    </td>
+                                </tr>
+                            {% empty %}
+                                <tr>
+                                    <td colspan="5">
+                                        <div class="sf-empty-state">
+                                            <div class="sf-empty-state-icon"><i class="bi bi-journal-text"></i></div>
+                                            <div class="fw-semibold text-dark mb-1">Sin movimientos recientes</div>
+                                            <p class="small mb-0">Las entradas, salidas y ajustes aparecerán aquí automáticamente.</p>
+                                        </div>
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-lg-5">
+        <div class="card h-100">
+            <div class="card-header">
+                <h6 class="fw-bold mb-0 text-dark">Actividad reciente</h6>
+            </div>
+            <div class="card-body p-0">
+                {% for act in recent_activity %}
+                    <a href="{{ act.url }}" class="sf-activity-item text-decoration-none text-reset">
+                        <span class="sf-activity-dot {{ act.badge_class }}">
+                            <i class="bi {{ act.icon }}"></i>
+                        </span>
+                        <div class="flex-grow-1 min-w-0">
+                            <div class="d-flex justify-content-between align-items-baseline gap-2">
+                                <span class="fw-semibold small text-dark text-truncate">{{ act.title }}</span>
+                                <span class="text-muted flex-shrink-0" style="font-size: 0.72rem;">{{ act.timestamp|date:"d/m H:i" }}</span>
+                            </div>
+                            <div class="text-muted text-truncate" style="font-size: 0.78rem;">{{ act.detail }}</div>
+                            <div class="text-secondary" style="font-size: 0.72rem;">{{ act.user }}</div>
+                        </div>
+                    </a>
+                {% empty %}
+                    <div class="sf-empty-state">
+                        <div class="sf-empty-state-icon"><i class="bi bi-clock-history"></i></div>
+                        <div class="fw-semibold text-dark mb-1">Sin actividad registrada</div>
+                        <p class="small mb-0">Aquí verás los movimientos recientes de la tienda.</p>
+                    </div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
 {% endblock %}
 
 {% block extra_js %}
-<!-- Chart.js CDN -->
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
 <script>
     document.addEventListener('DOMContentLoaded', function () {
         const ctx = document.getElementById('financialChart');
-        if (ctx) {
-            const labels = {{ months_labels_json|safe }};
-            const incomeData = {{ income_data_json|safe }};
-            const expensesData = {{ expenses_data_json|safe }};
+        if (!ctx) return;
 
-            new Chart(ctx, {
-                type: 'bar',
-                data: {
-                    labels: labels,
-                    datasets: [
-                        {
-                            label: 'Ingresos ($)',
-                            data: incomeData,
-                            backgroundColor: 'rgba(25, 135, 84, 0.7)',
-                            borderColor: 'rgb(25, 135, 84)',
-                            borderWidth: 1,
-                            borderRadius: 4,
-                        },
-                        {
-                            label: 'Egresos ($)',
-                            data: expensesData,
-                            backgroundColor: 'rgba(220, 53, 69, 0.7)',
-                            borderColor: 'rgb(220, 53, 69)',
-                            borderWidth: 1,
-                            borderRadius: 4,
-                        }
-                    ]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    plugins: {
-                        legend: {
-                            position: 'top',
-                            labels: {
-                                font: { family: 'Inter', size: 12 },
-                                usePointStyle: true,
-                            }
-                        },
-                        tooltip: {
-                            callbacks: {
-                                label: function(context) {
-                                    return context.dataset.label + ': $' + context.raw.toLocaleString();
-                                }
-                            }
+        const labels = {{ months_labels_json|safe }};
+        const incomeData = {{ income_data_json|safe }};
+        const expensesData = {{ expenses_data_json|safe }};
+        const profitData = {{ profit_data_json|safe }};
+
+        new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: labels,
+                datasets: [
+                    {
+                        label: 'Ingresos',
+                        data: incomeData,
+                        backgroundColor: 'rgba(22, 101, 52, 0.85)',
+                        borderRadius: 5,
+                        maxBarThickness: 26,
+                    },
+                    {
+                        label: 'Egresos',
+                        data: expensesData,
+                        backgroundColor: 'rgba(185, 28, 28, 0.74)',
+                        borderRadius: 5,
+                        maxBarThickness: 26,
+                    },
+                    {
+                        label: 'Balance neto',
+                        data: profitData,
+                        type: 'line',
+                        borderColor: '#112a22',
+                        backgroundColor: 'rgba(17, 42, 34, 0.08)',
+                        borderWidth: 2,
+                        pointRadius: 3,
+                        pointBackgroundColor: '#112a22',
+                        tension: 0.3,
+                        fill: false,
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                interaction: { mode: 'index', intersect: false },
+                plugins: {
+                    legend: {
+                        position: 'top',
+                        align: 'end',
+                        labels: {
+                            font: { family: 'DM Sans', size: 12 },
+                            color: '#434f4a',
+                            usePointStyle: true,
+                            boxWidth: 8,
                         }
                     },
-                    scales: {
-                        y: {
-                            beginAtZero: true,
-                            ticks: {
-                                callback: function(value) {
-                                    return '$' + value;
-                                }
-                            },
-                            grid: {
-                                color: '#f1f5f9'
-                            }
-                        },
-                        x: {
-                            grid: {
-                                display: false
+                    tooltip: {
+                        backgroundColor: '#112a22',
+                        titleFont: { family: 'Plus Jakarta Sans', size: 12 },
+                        bodyFont: { family: 'DM Sans', size: 12 },
+                        padding: 10,
+                        callbacks: {
+                            label: function (context) {
+                                const val = Number(context.raw || 0);
+                                return ` ${context.dataset.label}: $${val.toLocaleString('es-CO', { minimumFractionDigits: 2 })}`;
                             }
                         }
                     }
+                },
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        ticks: {
+                            font: { family: 'DM Sans', size: 11 },
+                            color: '#66746e',
+                            callback: function (value) {
+                                return '$' + Number(value).toLocaleString('es-CO');
+                            }
+                        },
+                        grid: { color: '#eff2f0' }
+                    },
+                    x: {
+                        ticks: { font: { family: 'DM Sans', size: 11 }, color: '#66746e' },
+                        grid: { display: false }
+                    }
                 }
-            });
-        }
+            }
+        });
     });
 </script>
 {% endblock %}

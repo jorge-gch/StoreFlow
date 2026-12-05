@@ -29,6 +29,7 @@
                 <label class="form-label small fw-semibold text-secondary mb-1">Estado</label>
                 <select name="status" class="form-select">
                     <option value="pending" {% if status_filter == 'pending' %}selected{% endif %}>Pendientes de Pago</option>
+                    <option value="overdue" {% if status_filter == 'overdue' %}selected{% endif %}>Vencidas ({{ overdue_count }})</option>
                     <option value="paid" {% if status_filter == 'paid' %}selected{% endif %}>Saldadas</option>
                     <option value="all" {% if status_filter == 'all' %}selected{% endif %}>Todas</option>
                 </select>

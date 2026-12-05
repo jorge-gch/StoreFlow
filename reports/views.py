@@ -131,6 +131,18 @@ def report_dashboard(request):
         .order_by('movement_type', '-total')
     )
 
+    # Serie diaria Ingresos vs Egresos
+    daily_fin_rows = (
+        fin_qs.values('date__date', 'movement_type')
+        .annotate(total=Sum('amount'))
+        .order_by('date__date')
+    )
+    fin_days = sorted({row['date__date'] for row in daily_fin_rows if row['date__date']})
+    fin_map = {(row['date__date'], row['movement_type']): float(row['total'] or 0) for row in daily_fin_rows}
+    fin_chart_labels = [d.strftime('%d/%m') for d in fin_days]
+    fin_income_data = [fin_map.get((d, FinancialMovement.TYPE_INCOME), 0.0) for d in fin_days]
+    fin_expense_data = [fin_map.get((d, FinancialMovement.TYPE_EXPENSE), 0.0) for d in fin_days]
+
     # 4. Cuentas por Cobrar y Pagar activas
     receivables = CustomerDebt.objects.select_related('customer', 'sale').filter(
         is_paid=False, is_cancelled=False
@@ -142,11 +154,22 @@ def report_dashboard(request):
     )
     total_payables = payables.aggregate(total=Sum('pending_balance'))['total'] or Decimal('0.00')
 
-    # 5. Movimientos de Inventario recientes del período
-    inventory_movements = InventoryMovement.objects.select_related('product', 'user').filter(
+    # 5. Movimientos de Inventario recientes y evolución del período
+    inv_period_qs = InventoryMovement.objects.select_related('product', 'user').filter(
         created_at__date__gte=date_from,
         created_at__date__lte=date_to,
-    )[:20]
+    )
+    inventory_movements = inv_period_qs[:20]
+    daily_inv_rows = (
+        inv_period_qs.values('created_at__date', 'movement_type')
+        .annotate(total_qty=Sum('quantity'))
+        .order_by('created_at__date')
+    )
+    inv_days = sorted({row['created_at__date'] for row in daily_inv_rows if row['created_at__date']})
+    inv_map = {(row['created_at__date'], row['movement_type']): int(row['total_qty'] or 0) for row in daily_inv_rows}
+    inv_chart_labels = [d.strftime('%d/%m') for d in inv_days]
+    inv_in_data = [inv_map.get((d, InventoryMovement.MOVEMENT_IN), 0) for d in inv_days]
+    inv_out_data = [inv_map.get((d, InventoryMovement.MOVEMENT_OUT), 0) for d in inv_days]
 
     context = {
         'title': 'Reportes y Estadísticas',
@@ -165,11 +188,17 @@ def report_dashboard(request):
         'expense_total': expense_total,
         'estimated_profit': estimated_profit,
         'finance_by_category': finance_by_category,
+        'fin_chart_labels_json': json.dumps(fin_chart_labels),
+        'fin_income_data_json': json.dumps(fin_income_data),
+        'fin_expense_data_json': json.dumps(fin_expense_data),
         'receivables': receivables[:20],
         'total_receivables': total_receivables,
         'payables': payables[:20],
         'total_payables': total_payables,
         'inventory_movements': inventory_movements,
+        'inv_chart_labels_json': json.dumps(inv_chart_labels),
+        'inv_in_data_json': json.dumps(inv_in_data),
+        'inv_out_data_json': json.dumps(inv_out_data),
     }
     return render(request, 'reports/dashboard.html', context)
 

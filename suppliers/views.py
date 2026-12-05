@@ -1,15 +1,20 @@
 import json
-from decimal import Decimal
+from datetime import date
+from decimal import Decimal, InvalidOperation
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Q, Sum
+from django.utils import timezone
+from django.views.decorators.http import require_POST
 from .models import Supplier, Purchase, PurchaseItem, SupplierDebt, SupplierPayment
 from .forms import SupplierForm, SupplierPaymentForm
 from inventory.models import Product, InventoryMovement
 from core.decorators import admin_required
+
+VALID_PURCHASE_PAYMENT_METHODS = {choice[0] for choice in Purchase.PAYMENT_METHOD_CHOICES}
 
 
 # ==============================================================================
@@ -122,9 +127,10 @@ def supplier_detail(request, pk):
 
 @login_required
 @admin_required
+@require_POST
 def supplier_toggle_active(request, pk):
     """
-    Activar o desactivar proveedor.
+    Activar o desactivar proveedor mediante POST seguro.
     """
     supplier = get_object_or_404(Supplier, pk=pk)
     supplier.is_active = not supplier.is_active
@@ -208,13 +214,45 @@ def purchase_create(request):
                 supplier_invoice = request.POST.get('supplier_invoice', '').strip()
                 payment_method = request.POST.get('payment_method', Purchase.PAYMENT_CASH)
                 notes = request.POST.get('notes', '').strip()
+                due_date_raw = request.POST.get('due_date', '').strip()
                 update_costs = request.POST.get('update_costs') == 'on'
                 items_json = request.POST.get('items_json', '[]')
 
-                items_data = json.loads(items_json)
-                if not items_data:
+                if payment_method not in VALID_PURCHASE_PAYMENT_METHODS:
+                    raise ValueError('Método de pago inválido.')
+
+                try:
+                    items_data = json.loads(items_json)
+                except json.JSONDecodeError:
+                    raise ValueError('Formato de artículos inválido.')
+
+                if not isinstance(items_data, list) or not items_data:
                     messages.error(request, 'Debe incluir al menos un producto en la compra.')
                     return redirect('suppliers:purchase_create')
+
+                due_date = None
+                if due_date_raw:
+                    try:
+                        due_date = date.fromisoformat(due_date_raw)
+                    except ValueError:
+                        raise ValueError('La fecha de vencimiento ingresada no es válida.')
+
+                valid_items = []
+                for item in items_data:
+                    prod_id = item.get('product_id')
+                    try:
+                        qty = int(item.get('quantity', 0))
+                        unit_cost = Decimal(str(item.get('unit_cost', 0)))
+                    except (TypeError, ValueError, InvalidOperation):
+                        raise ValueError('Cantidad o costo unitario inválido en la lista de productos.')
+                    if qty <= 0:
+                        continue
+                    if unit_cost < Decimal('0.00'):
+                        raise ValueError('El costo unitario no puede ser negativo.')
+                    valid_items.append((prod_id, qty, unit_cost))
+
+                if not valid_items:
+                    raise ValueError('Debe incluir al menos un producto con cantidad mayor a cero.')
 
                 supplier = get_object_or_404(Supplier, id=supplier_id, is_active=True)
 
@@ -230,14 +268,7 @@ def purchase_create(request):
 
                 subtotal_calc = Decimal('0.00')
 
-                for item in items_data:
-                    prod_id = item.get('product_id')
-                    qty = int(item.get('quantity', 1))
-                    unit_cost = Decimal(str(item.get('unit_cost', 0)))
-
-                    if qty <= 0:
-                        continue
-
+                for prod_id, qty, unit_cost in valid_items:
                     product = Product.objects.select_for_update().get(id=prod_id)
                     item_subtotal = unit_cost * qty
                     subtotal_calc += item_subtotal
@@ -282,6 +313,7 @@ def purchase_create(request):
                         total_amount=purchase.total,
                         paid_amount=Decimal('0.00'),
                         pending_balance=purchase.total,
+                        due_date=due_date,
                     )
                     if payment_method == Purchase.PAYMENT_PARTIAL and initial_payment > Decimal('0.00'):
                         debt.register_payment(
@@ -397,9 +429,12 @@ def debt_list(request):
     """
     search = request.GET.get('q', '').strip()
     status_filter = request.GET.get('status', 'pending')
+    today = timezone.localdate()
 
-    debts = SupplierDebt.objects.select_related('supplier', 'purchase').filter(is_cancelled=False)
+    base_debts = SupplierDebt.objects.select_related('supplier', 'purchase').filter(is_cancelled=False)
+    overdue_count = base_debts.filter(is_paid=False, due_date__lt=today).count()
 
+    debts = base_debts
     if search:
         debts = debts.filter(
             Q(supplier__name__icontains=search) |
@@ -408,6 +443,8 @@ def debt_list(request):
 
     if status_filter == 'pending':
         debts = debts.filter(is_paid=False)
+    elif status_filter == 'overdue':
+        debts = debts.filter(is_paid=False, due_date__lt=today)
     elif status_filter == 'paid':
         debts = debts.filter(is_paid=True)
 
@@ -424,6 +461,7 @@ def debt_list(request):
         'search': search,
         'status_filter': status_filter,
         'total_pending': total_pending,
+        'overdue_count': overdue_count,
         'total_count': debts.count(),
     }
     return render(request, 'suppliers/debt_list.html', context)
@@ -476,5 +514,33 @@ def debt_register_payment(request, pk):
                     messages.error(request, f'{error}')
     else:
         messages.error(request, 'Método no permitido.')
+
+    return redirect('suppliers:debt_detail', pk=debt.pk)
+
+
+@login_required
+@admin_required
+@require_POST
+def debt_update_due_date(request, pk):
+    """
+    Actualiza la fecha de vencimiento de una cuenta por pagar activa.
+    """
+    debt = get_object_or_404(SupplierDebt, pk=pk)
+    if debt.is_cancelled or debt.is_paid:
+        messages.error(request, 'Solo se puede modificar el vencimiento de deudas pendientes.')
+        return redirect('suppliers:debt_detail', pk=debt.pk)
+
+    raw_date = request.POST.get('due_date', '').strip()
+    if not raw_date:
+        debt.due_date = None
+        debt.save(update_fields=['due_date', 'updated_at'])
+        messages.info(request, 'Fecha de vencimiento eliminada.')
+    else:
+        try:
+            debt.due_date = date.fromisoformat(raw_date)
+            debt.save(update_fields=['due_date', 'updated_at'])
+            messages.success(request, f'Fecha de vencimiento actualizada al {debt.due_date.strftime("%d/%m/%Y")}.')
+        except ValueError:
+            messages.error(request, 'La fecha de vencimiento ingresada no es válida.')
 
     return redirect('suppliers:debt_detail', pk=debt.pk)

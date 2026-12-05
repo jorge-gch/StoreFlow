@@ -108,16 +108,22 @@
                                 {% endif %}
                             </td>
                             <td class="text-end">
-                                <div class="btn-group btn-group-sm">
-                                    <a href="{% url 'suppliers:supplier_detail' supplier.pk %}" class="btn btn-outline-secondary" title="Ver Detalle y Facturas">
+                                <div class="d-inline-flex gap-1">
+                                    <a href="{% url 'suppliers:supplier_detail' supplier.pk %}" class="btn btn-sm btn-outline-secondary" title="Ver Detalle y Facturas">
                                         <i class="bi bi-eye"></i>
                                     </a>
-                                    <a href="{% url 'suppliers:supplier_update' supplier.pk %}" class="btn btn-outline-primary" title="Editar">
+                                    <a href="{% url 'suppliers:supplier_update' supplier.pk %}" class="btn btn-sm btn-outline-primary" title="Editar">
                                         <i class="bi bi-pencil"></i>
                                     </a>
-                                    <a href="{% url 'suppliers:supplier_toggle_active' supplier.pk %}" class="btn btn-outline-{% if supplier.is_active %}danger{% else %}success{% endif %}" title="{% if supplier.is_active %}Desactivar{% else %}Activar{% endif %}" onclick="return confirm('¿Confirma cambiar el estado de este proveedor?');">
-                                        <i class="bi bi-power"></i>
-                                    </a>
+                                    <form method="post" action="{% url 'suppliers:supplier_toggle_active' supplier.pk %}" class="d-inline"
+                                          data-confirm="¿Confirma {% if supplier.is_active %}desactivar{% else %}reactivar{% endif %} al proveedor «{{ supplier.name }}»?"
+                                          data-confirm-title="{% if supplier.is_active %}Desactivar proveedor{% else %}Activar proveedor{% endif %}"
+                                          data-confirm-variant="{% if supplier.is_active %}danger{% else %}success{% endif %}">
+                                        {% csrf_token %}
+                                        <button type="submit" class="btn btn-sm btn-outline-{% if supplier.is_active %}danger{% else %}success{% endif %}" title="{% if supplier.is_active %}Desactivar{% else %}Activar{% endif %}">
+                                            <i class="bi bi-power"></i>
+                                        </button>
+                                    </form>
                                 </div>
                             </td>
                         </tr>

@@ -149,3 +149,22 @@ class SalesTestCase(TestCase):
         # Stock restablecido a 50
         self.product1.refresh_from_db()
         self.assertEqual(self.product1.stock, 50)
+
+    def test_pos_rejects_invalid_payment_method_and_zero_qty_items(self):
+        """El POS debe rechazar métodos de pago inválidos y carritos sin cantidades válidas."""
+        self.client.login(username='seller_sales', password='Password123!')
+        initial_count = Sale.objects.count()
+
+        res_method = self.client.post(reverse('sales:pos'), {
+            'payment_method': 'bitcoin_invalido',
+            'items_json': json.dumps([{'product_id': self.product1.id, 'quantity': 1}]),
+        })
+        self.assertEqual(res_method.status_code, 302)
+        self.assertEqual(Sale.objects.count(), initial_count)
+
+        res_zero = self.client.post(reverse('sales:pos'), {
+            'payment_method': Sale.PAYMENT_CASH,
+            'items_json': json.dumps([{'product_id': self.product1.id, 'quantity': 0}]),
+        })
+        self.assertEqual(res_zero.status_code, 302)
+        self.assertEqual(Sale.objects.count(), initial_count)

@@ -218,15 +218,15 @@
             const qty = parseInt(qtyInput.value) || 0;
 
             if (!prodId) {
-                alert('Debe seleccionar un producto.');
+                window.StoreFlowToast('Debe seleccionar un producto.', 'warning');
                 return;
             }
             if (qty <= 0) {
-                alert('La cantidad debe ser mayor a 0.');
+                window.StoreFlowToast('La cantidad debe ser mayor a 0.', 'warning');
                 return;
             }
             if (cost < 0) {
-                alert('El costo no puede ser negativo.');
+                window.StoreFlowToast('El costo no puede ser negativo.', 'warning');
                 return;
             }
 

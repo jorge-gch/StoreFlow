@@ -1,96 +1,114 @@
-<aside class="app-sidebar bg-dark text-white" id="appSidebar">
-    <!-- Brand Info in Sidebar -->
-    <div class="sidebar-header p-3 border-bottom border-secondary d-flex align-items-center justify-content-between">
-        <a href="{% url 'core:dashboard' %}" class="d-flex align-items-center text-white text-decoration-none">
-            <i class="bi bi-shop fs-4 text-primary me-2"></i>
-            <span class="fs-5 fw-bold tracking-wide">StoreFlow</span>
+{% with app=request.resolver_match.app_name url_name=request.resolver_match.url_name %}
+<aside class="app-sidebar" id="appSidebar" aria-label="Menú principal">
+    <!-- Brand -->
+    <div class="sidebar-header">
+        <a href="{% url 'core:dashboard' %}" class="d-flex align-items-center gap-2 text-white text-decoration-none">
+            <span class="sidebar-brand-mark">
+                <i class="bi bi-shop"></i>
+            </span>
+            <div>
+                <div class="sidebar-brand-name">StoreFlow</div>
+                <div class="sidebar-brand-sub">Gestión comercial</div>
+            </div>
         </a>
     </div>
 
     <!-- Navigation Menu -->
-    <nav class="sidebar-nav flex-grow-1 p-2">
-        <div class="sidebar-category text-uppercase text-secondary fw-bold px-3 py-2">General</div>
-        <ul class="nav flex-column mb-2">
+    <nav class="sidebar-nav flex-grow-1">
+        <div class="sidebar-category">General</div>
+        <ul class="nav flex-column mb-1">
             <li class="nav-item">
-                <a class="nav-link text-white-50 active d-flex align-items-center py-2 px-3 rounded" href="{% url 'core:dashboard' %}">
-                    <i class="bi bi-speedometer2 me-2 fs-5 text-primary"></i>
+                <a class="nav-link {% if app == 'core' and url_name in 'dashboard,index' %}active{% endif %}" href="{% url 'core:dashboard' %}">
+                    <i class="bi bi-grid-1x2"></i>
                     <span>Dashboard</span>
                 </a>
             </li>
         </ul>
 
-        <div class="sidebar-category text-uppercase text-secondary fw-bold px-3 py-2">Ventas & Stock</div>
-        <ul class="nav flex-column mb-2">
+        <div class="sidebar-category">Operaciones</div>
+        <ul class="nav flex-column mb-1">
             <li class="nav-item">
-                <a class="nav-link text-white-50 d-flex align-items-center py-2 px-3 rounded" href="{% url 'sales:pos' %}">
-                    <i class="bi bi-cart-plus me-2 fs-5 text-success"></i>
-                    <span>Punto de Venta</span>
+                <a class="nav-link {% if app == 'sales' and url_name == 'pos' %}active{% endif %}" href="{% url 'sales:pos' %}">
+                    <i class="bi bi-cart-plus"></i>
+                    <span>Punto de Venta (POS)</span>
                 </a>
             </li>
             <li class="nav-item">
-                <a class="nav-link text-white-50 d-flex align-items-center py-2 px-3 rounded" href="{% url 'sales:sale_list' %}">
-                    <i class="bi bi-receipt me-2 fs-5 text-success"></i>
+                <a class="nav-link {% if app == 'sales' and url_name != 'pos' %}active{% endif %}" href="{% url 'sales:sale_list' %}">
+                    <i class="bi bi-receipt-cutoff"></i>
                     <span>Historial de Ventas</span>
                 </a>
             </li>
             <li class="nav-item">
-                <a class="nav-link text-white-50 d-flex align-items-center py-2 px-3 rounded" href="{% url 'inventory:product_list' %}">
-                    <i class="bi bi-boxes me-2 fs-5 text-info"></i>
-                    <span>Inventario</span>
+                <a class="nav-link {% if app == 'inventory' and url_name in 'product_list,product_create,product_detail,product_update' %}active{% endif %}" href="{% url 'inventory:product_list' %}">
+                    <i class="bi bi-boxes"></i>
+                    <span>Productos e Inventario</span>
                 </a>
             </li>
             <li class="nav-item">
-                <a class="nav-link text-white-50 d-flex align-items-center py-2 px-3 rounded" href="{% url 'customers:customer_list' %}">
-                    <i class="bi bi-people me-2 fs-5 text-primary"></i>
+                <a class="nav-link {% if app == 'inventory' and url_name == 'movement_list' %}active{% endif %}" href="{% url 'inventory:movement_list' %}">
+                    <i class="bi bi-arrow-left-right"></i>
+                    <span>Kardex y Movimientos</span>
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link {% if app == 'inventory' and url_name in 'category_list,category_update' %}active{% endif %}" href="{% url 'inventory:category_list' %}">
+                    <i class="bi bi-tags"></i>
+                    <span>Categorías</span>
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link {% if app == 'customers' and url_name in 'customer_list,customer_create,customer_detail,customer_update' %}active{% endif %}" href="{% url 'customers:customer_list' %}">
+                    <i class="bi bi-people"></i>
                     <span>Clientes</span>
                 </a>
             </li>
             <li class="nav-item">
-                <a class="nav-link text-white-50 d-flex align-items-center py-2 px-3 rounded" href="{% url 'customers:debt_list' %}">
-                    <i class="bi bi-wallet2 me-2 fs-5 text-danger"></i>
+                <a class="nav-link {% if app == 'customers' and url_name in 'debt_list,debt_detail' %}active{% endif %}" href="{% url 'customers:debt_list' %}">
+                    <i class="bi bi-wallet2"></i>
                     <span>Cuentas por Cobrar</span>
                 </a>
             </li>
         </ul>
 
-        <!-- Módulos Exclusivos para Administrador -->
-        {% if user.profile.is_admin %}
-            <div class="sidebar-category text-uppercase text-secondary fw-bold px-3 py-2">Administración</div>
-            <ul class="nav flex-column mb-2">
+        {% if user.is_authenticated and user.profile.is_admin %}
+            <div class="sidebar-category">Administración</div>
+            <ul class="nav flex-column mb-1">
                 <li class="nav-item">
-                    <a class="nav-link text-white-50 d-flex align-items-center py-2 px-3 rounded" href="{% url 'suppliers:supplier_list' %}">
-                        <i class="bi bi-building me-2 fs-5 text-secondary"></i>
+                    <a class="nav-link {% if app == 'suppliers' and url_name in 'supplier_list,supplier_create,supplier_detail,supplier_update' %}active{% endif %}" href="{% url 'suppliers:supplier_list' %}">
+                        <i class="bi bi-building"></i>
                         <span>Proveedores</span>
                     </a>
                 </li>
                 <li class="nav-item">
-                    <a class="nav-link text-white-50 d-flex align-items-center py-2 px-3 rounded" href="{% url 'suppliers:purchase_list' %}">
-                        <i class="bi bi-truck me-2 fs-5 text-warning"></i>
+                    <a class="nav-link {% if app == 'suppliers' and url_name in 'purchase_list,purchase_create,purchase_detail' %}active{% endif %}" href="{% url 'suppliers:purchase_list' %}">
+                        <i class="bi bi-truck"></i>
                         <span>Compras de Mercancía</span>
                     </a>
                 </li>
                 <li class="nav-item">
-                    <a class="nav-link text-white-50 d-flex align-items-center py-2 px-3 rounded" href="{% url 'suppliers:debt_list' %}">
-                        <i class="bi bi-cash-stack me-2 fs-5 text-warning"></i>
+                    <a class="nav-link {% if app == 'suppliers' and url_name in 'debt_list,debt_detail' %}active{% endif %}" href="{% url 'suppliers:debt_list' %}">
+                        <i class="bi bi-cash-stack"></i>
                         <span>Cuentas por Pagar</span>
                     </a>
                 </li>
                 <li class="nav-item">
-                    <a class="nav-link text-white-50 d-flex align-items-center py-2 px-3 rounded" href="{% url 'finance:movement_list' %}">
-                        <i class="bi bi-cash-coin me-2 fs-5 text-success"></i>
-                        <span>Ingresos & Gastos</span>
+                    <a class="nav-link {% if app == 'finance' %}active{% endif %}" href="{% url 'finance:movement_list' %}">
+                        <i class="bi bi-cash-coin"></i>
+                        <span>Ingresos y Egresos</span>
                     </a>
                 </li>
                 <li class="nav-item">
-                    <a class="nav-link text-white-50 d-flex align-items-center py-2 px-3 rounded" href="{% url 'reports:dashboard' %}">
-                        <i class="bi bi-bar-chart-line me-2 fs-5 text-info"></i>
-                        <span>Reportes & Finanzas</span>
+                    <a class="nav-link {% if app == 'reports' %}active{% endif %}" href="{% url 'reports:dashboard' %}">
+                        <i class="bi bi-bar-chart-line"></i>
+                        <span>Reportes y Analítica</span>
                     </a>
                 </li>
-                <li class="nav-item">
-                    <a class="nav-link text-white-50 d-flex align-items-center py-2 px-3 rounded" href="/admin/" target="_blank">
-                        <i class="bi bi-shield-lock me-2 fs-5 text-danger"></i>
+                <li class="nav-item mt-2 pt-2 border-top" style="border-color: var(--sf-sidebar-border) !important;">
+                    <a class="nav-link" href="/admin/" target="_blank" rel="noopener">
+                        <i class="bi bi-shield-lock"></i>
                         <span>Panel Django</span>
+                        <i class="bi bi-box-arrow-up-right ms-auto" style="font-size: 0.72rem;"></i>
                     </a>
                 </li>
             </ul>
@@ -98,13 +116,17 @@
     </nav>
 
     <!-- Sidebar Footer -->
-    <div class="sidebar-footer p-3 border-top border-secondary text-secondary small d-flex align-items-center justify-content-between">
-        <span class="d-flex align-items-center">
-            <i class="bi bi-circle-fill text-success me-2" style="font-size: 0.6rem;"></i> 
-            {{ user.profile.get_role_display|default:"Usuario" }}
-        </span>
-        <a href="{% url 'core:logout' %}" class="text-secondary text-decoration-none" title="Cerrar sesión">
-            <i class="bi bi-box-arrow-right"></i>
-        </a>
+    <div class="sidebar-footer d-flex align-items-center justify-content-between small">
+        <div class="d-flex align-items-center gap-2 text-truncate">
+            <span class="rounded-circle d-inline-block flex-shrink-0" style="width: 7px; height: 7px; background-color: var(--sf-sidebar-accent);"></span>
+            <span class="text-light text-truncate">{{ user.profile.get_role_display|default:"Usuario" }}</span>
+        </div>
+        <form method="post" action="{% url 'core:logout' %}" class="m-0" data-no-loading>
+            {% csrf_token %}
+            <button type="submit" class="btn btn-link sidebar-logout-btn text-decoration-none p-1" title="Cerrar sesión" aria-label="Cerrar sesión">
+                <i class="bi bi-box-arrow-right fs-6"></i>
+            </button>
+        </form>
     </div>
 </aside>
+{% endwith %}

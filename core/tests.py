@@ -53,12 +53,24 @@ class AuthenticationAndRolesTestCase(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertTemplateUsed(response, 'core/login.html')
 
-    def test_logout(self):
-        """Cierre de sesión redirige a la página de login."""
+    def test_logout_requires_post(self):
+        """Cierre de sesión debe requerir POST y redirigir al login."""
         self.client.login(username='admin_test', password='Password123!')
-        response = self.client.get(reverse('core:logout'))
+        get_response = self.client.get(reverse('core:logout'))
+        self.assertEqual(get_response.status_code, 405)
+
+        post_response = self.client.post(reverse('core:logout'))
+        self.assertEqual(post_response.status_code, 302)
+        self.assertEqual(post_response.url, reverse('core:login'))
+
+    def test_login_prevents_open_redirect(self):
+        """El parámetro next con host externo malicioso no debe redirigir fuera del sitio."""
+        response = self.client.post(
+            reverse('core:login') + '?next=https://evil.example.com/phish',
+            {'username': 'admin_test', 'password': 'Password123!'}
+        )
         self.assertEqual(response.status_code, 302)
-        self.assertEqual(response.url, reverse('core:login'))
+        self.assertEqual(response.url, reverse('core:dashboard'))
 
     def test_user_profile_signal_creation(self):
         """La señal post_save debe crear automáticamente un UserProfile al crear un User."""
@@ -166,11 +178,17 @@ class EndToEndConsistencyTestCase(TestCase):
             'payment_method': CustomerPayment.PAYMENT_TRANSFER,
         })
 
-        # Verificar consistencia en Dashboard
+        # Verificar consistencia en Dashboard (incluyendo stock bajo y valorización real)
         res = self.client.get(reverse('core:dashboard'))
         self.assertEqual(res.status_code, 200)
         metrics = res.context['metrics']
         self.assertEqual(metrics['income_month'], Decimal('14500.00'))   # 10,500 + 4,000
         self.assertEqual(metrics['expenses_month'], Decimal('20000.00')) # 20,000 compra
         self.assertEqual(metrics['pending_receivables'], Decimal('3000.00'))  # 7,000 - 4,000
+        self.assertEqual(metrics['low_stock_count'], 1)  # stock=5 <= min_stock=5
+        self.assertEqual(metrics['inventory_cost_value'], Decimal('10000.00'))  # 5 * 2,000
+        self.assertEqual(metrics['inventory_sale_value'], Decimal('17500.00'))  # 5 * 3,500
+        self.assertEqual(len(res.context['low_stock_products']), 1)
+        self.assertGreaterEqual(len(res.context['recent_inventory_movements']), 1)
+        self.assertGreaterEqual(len(res.context['recent_activity']), 1)
         self.assertEqual(FinancialMovement.objects.filter(is_cancelled=False).count(), 3)

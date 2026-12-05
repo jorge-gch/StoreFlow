@@ -50,11 +50,14 @@
     <div class="col-12 col-md-4">
         <div class="card border-0 shadow-sm p-3 h-100">
             <span class="text-muted small fw-semibold text-uppercase">Saldo Pendiente</span>
-            <h3 class="fw-bold mt-1 mb-1 {% if debt.pending_balance > 0 %}text-danger{% else %}text-success{% endif %}">
+            <h3 class="fw-bold mt-1 mb-1 tabular-nums {% if debt.pending_balance > 0 %}text-danger{% else %}text-success{% endif %}">
                 ${{ debt.pending_balance|floatformat:2 }}
             </h3>
+            <div class="progress mt-2 mb-1" style="height: 6px;">
+                <div class="progress-bar bg-primary" role="progressbar" style="width: {{ debt.payment_progress }}%;" aria-valuenow="{{ debt.payment_progress }}" aria-valuemin="0" aria-valuemax="100"></div>
+            </div>
             <small class="text-muted">
-                Vencimiento: {% if debt.due_date %}{{ debt.due_date|date:"d/m/Y" }}{% else %}No definido{% endif %}
+                {{ debt.payment_progress }}% pagado &middot; Vencimiento: {% if debt.due_date %}{{ debt.due_date|date:"d/m/Y" }}{% else %}No definido{% endif %}
             </small>
         </div>
     </div>
@@ -83,6 +86,17 @@
                     <span class="text-dark">{{ debt.purchase.get_payment_method_display }}</span>
                 </li>
             </ul>
+            {% if not debt.is_paid and not debt.is_cancelled %}
+                <hr class="my-3">
+                <form method="post" action="{% url 'suppliers:debt_update_due_date' debt.pk %}">
+                    {% csrf_token %}
+                    <label class="form-label small fw-semibold text-secondary mb-1">Fecha de Vencimiento</label>
+                    <div class="input-group input-group-sm">
+                        <input type="date" name="due_date" value="{{ debt.due_date|date:'Y-m-d' }}" class="form-control">
+                        <button type="submit" class="btn btn-outline-primary" data-loading-text="...">Guardar</button>
+                    </div>
+                </form>
+            {% endif %}
         </div>
     </div>
 

@@ -101,38 +101,52 @@ class CustomerDebt(models.Model):
             return False
         return self.due_date < timezone.localdate()
 
+    @property
+    def payment_progress(self):
+        """Porcentaje abonado de la deuda (0 a 100)."""
+        if not self.total_amount or self.total_amount <= Decimal('0.00'):
+            return 100
+        pct = int((self.paid_amount / self.total_amount) * 100)
+        return max(0, min(100, pct))
+
     @transaction.atomic
     def register_payment(self, amount, payment_method, user, notes=""):
         """
-        Registra un abono individual sobre la deuda de forma atómica.
+        Registra un abono individual sobre la deuda de forma atómica con bloqueo de fila.
         """
-        if self.is_cancelled:
+        locked = CustomerDebt.objects.select_for_update().get(pk=self.pk)
+        if locked.is_cancelled:
             raise ValueError("No se pueden registrar abonos sobre una deuda anulada.")
-        if self.is_paid or self.pending_balance <= Decimal('0.00'):
+        if locked.is_paid or locked.pending_balance <= Decimal('0.00'):
             raise ValueError("Esta deuda ya ha sido saldada en su totalidad.")
 
         amount = Decimal(str(amount))
         if amount <= Decimal('0.00'):
             raise ValueError("El valor del abono debe ser mayor a cero.")
-        if amount > self.pending_balance:
+        if amount > locked.pending_balance:
             raise ValueError(
-                f"El abono (${amount:,.2f}) supera el saldo pendiente (${self.pending_balance:,.2f})."
+                f"El abono (${amount:,.2f}) supera el saldo pendiente (${locked.pending_balance:,.2f})."
             )
 
         payment = CustomerPayment.objects.create(
-            debt=self,
+            debt=locked,
             amount=amount,
             payment_method=payment_method,
             user=user,
             notes=notes
         )
 
-        self.paid_amount += amount
-        self.pending_balance -= amount
-        if self.pending_balance <= Decimal('0.00'):
-            self.pending_balance = Decimal('0.00')
-            self.is_paid = True
-        self.save(update_fields=['paid_amount', 'pending_balance', 'is_paid', 'updated_at'])
+        locked.paid_amount += amount
+        locked.pending_balance -= amount
+        if locked.pending_balance <= Decimal('0.00'):
+            locked.pending_balance = Decimal('0.00')
+            locked.is_paid = True
+        locked.save(update_fields=['paid_amount', 'pending_balance', 'is_paid', 'updated_at'])
+
+        # Sincronizar instancia en memoria
+        self.paid_amount = locked.paid_amount
+        self.pending_balance = locked.pending_balance
+        self.is_paid = locked.is_paid
 
         # Registrar ingreso financiero por el abono (evitando duplicados)
         from finance.models import FinancialCategory, FinancialMovement
@@ -142,7 +156,7 @@ class CustomerDebt(models.Model):
         FinancialMovement.objects.create(
             movement_type=FinancialMovement.TYPE_INCOME,
             category=category,
-            description=f"Abono Cliente {self.customer.name} - Factura #{self.sale.invoice_number}",
+            description=f"Abono Cliente {locked.customer.name} - Factura #{locked.sale.invoice_number}",
             amount=amount,
             payment_method=payment_method,
             user=user,

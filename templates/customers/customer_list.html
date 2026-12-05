@@ -105,16 +105,22 @@
                                 {% endif %}
                             </td>
                             <td class="text-end">
-                                <div class="btn-group btn-group-sm">
-                                    <a href="{% url 'customers:customer_detail' customer.pk %}" class="btn btn-outline-secondary" title="Ver Perfil y Créditos">
+                                <div class="d-inline-flex gap-1">
+                                    <a href="{% url 'customers:customer_detail' customer.pk %}" class="btn btn-sm btn-outline-secondary" title="Ver Perfil y Créditos">
                                         <i class="bi bi-eye"></i>
                                     </a>
-                                    <a href="{% url 'customers:customer_update' customer.pk %}" class="btn btn-outline-primary" title="Editar">
+                                    <a href="{% url 'customers:customer_update' customer.pk %}" class="btn btn-sm btn-outline-primary" title="Editar">
                                         <i class="bi bi-pencil"></i>
                                     </a>
-                                    <a href="{% url 'customers:customer_toggle_active' customer.pk %}" class="btn btn-outline-{% if customer.is_active %}danger{% else %}success{% endif %}" title="{% if customer.is_active %}Desactivar{% else %}Activar{% endif %}" onclick="return confirm('¿Confirma cambiar el estado de este cliente?');">
-                                        <i class="bi bi-power"></i>
-                                    </a>
+                                    <form method="post" action="{% url 'customers:customer_toggle_active' customer.pk %}" class="d-inline"
+                                          data-confirm="¿Confirma {% if customer.is_active %}desactivar{% else %}reactivar{% endif %} al cliente «{{ customer.name }}»?"
+                                          data-confirm-title="{% if customer.is_active %}Desactivar cliente{% else %}Activar cliente{% endif %}"
+                                          data-confirm-variant="{% if customer.is_active %}danger{% else %}success{% endif %}">
+                                        {% csrf_token %}
+                                        <button type="submit" class="btn btn-sm btn-outline-{% if customer.is_active %}danger{% else %}success{% endif %}" title="{% if customer.is_active %}Desactivar{% else %}Activar{% endif %}">
+                                            <i class="bi bi-power"></i>
+                                        </button>
+                                    </form>
                                 </div>
                             </td>
                         </tr>

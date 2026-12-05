@@ -1,9 +1,12 @@
+from datetime import timedelta
 from decimal import Decimal
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db.models import Q, Sum
+from django.utils import timezone
+from django.views.decorators.http import require_POST
 from core.decorators import admin_required
 from .models import FinancialCategory, FinancialMovement
 from .forms import FinancialCategoryForm, FinancialMovementForm
@@ -43,9 +46,21 @@ def movement_list(request):
     type_filter = request.GET.get('type', '')
     category_id = request.GET.get('category', '')
     method_filter = request.GET.get('method', '')
-    date_from = request.GET.get('date_from', '')
-    date_to = request.GET.get('date_to', '')
+    preset = request.GET.get('preset', '').strip()
+    date_from = request.GET.get('date_from', '').strip()
+    date_to = request.GET.get('date_to', '').strip()
     show_cancelled = request.GET.get('cancelled', '') == '1'
+
+    today = timezone.localdate()
+    if preset == 'day':
+        date_from = today.isoformat()
+        date_to = today.isoformat()
+    elif preset == 'week':
+        date_from = (today - timedelta(days=6)).isoformat()
+        date_to = today.isoformat()
+    elif preset == 'month':
+        date_from = today.replace(day=1).isoformat()
+        date_to = today.isoformat()
 
     movements = FinancialMovement.objects.select_related('category', 'user').all()
     if not show_cancelled:
@@ -92,6 +107,7 @@ def movement_list(request):
         'method_filter': method_filter,
         'date_from': date_from,
         'date_to': date_to,
+        'preset': preset,
         'show_cancelled': show_cancelled,
         'total_income': total_income,
         'total_expense': total_expense,
@@ -136,24 +152,24 @@ def movement_create(request):
 
 @login_required
 @admin_required
+@require_POST
 def movement_cancel(request, pk):
     """
     Anula un movimiento financiero manual sin eliminar el registro histórico.
     """
     movement = get_object_or_404(FinancialMovement, pk=pk)
 
-    if request.method == 'POST':
-        if movement.is_automatic:
-            messages.error(
-                request,
-                'Este movimiento proviene de una venta, compra o abono. Debe anular el documento de origen.'
-            )
-        elif movement.is_cancelled:
-            messages.info(request, 'Este movimiento ya se encuentra anulado.')
-        else:
-            movement.is_cancelled = True
-            movement.save(update_fields=['is_cancelled'])
-            messages.warning(request, f'Movimiento "{movement.description}" anulado correctamente.')
+    if movement.is_automatic:
+        messages.error(
+            request,
+            'Este movimiento proviene de una venta, compra o abono. Debe anular el documento de origen.'
+        )
+    elif movement.is_cancelled:
+        messages.info(request, 'Este movimiento ya se encuentra anulado.')
+    else:
+        movement.is_cancelled = True
+        movement.save(update_fields=['is_cancelled'])
+        messages.warning(request, f'Movimiento "{movement.description}" anulado correctamente.')
 
     return redirect('finance:movement_list')
 

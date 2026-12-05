@@ -1,9 +1,12 @@
+from datetime import date
 from decimal import Decimal
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db.models import Q, Sum
+from django.utils import timezone
+from django.views.decorators.http import require_POST
 from .models import Customer, CustomerDebt, CustomerPayment
 from .forms import CustomerForm, CustomerPaymentForm
 
@@ -112,9 +115,10 @@ def customer_detail(request, pk):
 
 
 @login_required
+@require_POST
 def customer_toggle_active(request, pk):
     """
-    Activar o desactivar cliente.
+    Activar o desactivar cliente mediante POST seguro.
     """
     customer = get_object_or_404(Customer, pk=pk)
     customer.is_active = not customer.is_active
@@ -126,19 +130,22 @@ def customer_toggle_active(request, pk):
 
 
 # ==============================================================================
-# CUENTAS POR COBRAR (FASE 7)
+# CUENTAS POR COBRAR
 # ==============================================================================
 
 @login_required
 def debt_list(request):
     """
-    Listado de cuentas por cobrar con filtros por cliente/factura y estado.
+    Listado de cuentas por cobrar con filtros por cliente/factura y estado (incluyendo vencidas).
     """
     search = request.GET.get('q', '').strip()
     status_filter = request.GET.get('status', 'pending')
+    today = timezone.localdate()
 
-    debts = CustomerDebt.objects.select_related('customer', 'sale').filter(is_cancelled=False)
+    base_debts = CustomerDebt.objects.select_related('customer', 'sale').filter(is_cancelled=False)
+    overdue_count = base_debts.filter(is_paid=False, due_date__lt=today).count()
 
+    debts = base_debts
     if search:
         debts = debts.filter(
             Q(customer__name__icontains=search) |
@@ -147,6 +154,8 @@ def debt_list(request):
 
     if status_filter == 'pending':
         debts = debts.filter(is_paid=False)
+    elif status_filter == 'overdue':
+        debts = debts.filter(is_paid=False, due_date__lt=today)
     elif status_filter == 'paid':
         debts = debts.filter(is_paid=True)
 
@@ -163,6 +172,7 @@ def debt_list(request):
         'search': search,
         'status_filter': status_filter,
         'total_pending': total_pending,
+        'overdue_count': overdue_count,
         'total_count': debts.count(),
     }
     return render(request, 'customers/debt_list.html', context)
@@ -212,5 +222,32 @@ def debt_register_payment(request, pk):
                     messages.error(request, f'{error}')
     else:
         messages.error(request, 'Método no permitido.')
+
+    return redirect('customers:debt_detail', pk=debt.pk)
+
+
+@login_required
+@require_POST
+def debt_update_due_date(request, pk):
+    """
+    Actualiza la fecha de vencimiento de una cuenta por cobrar activa.
+    """
+    debt = get_object_or_404(CustomerDebt, pk=pk)
+    if debt.is_cancelled or debt.is_paid:
+        messages.error(request, 'Solo se puede modificar el vencimiento de deudas pendientes.')
+        return redirect('customers:debt_detail', pk=debt.pk)
+
+    raw_date = request.POST.get('due_date', '').strip()
+    if not raw_date:
+        debt.due_date = None
+        debt.save(update_fields=['due_date', 'updated_at'])
+        messages.info(request, 'Fecha de vencimiento eliminada.')
+    else:
+        try:
+            debt.due_date = date.fromisoformat(raw_date)
+            debt.save(update_fields=['due_date', 'updated_at'])
+            messages.success(request, f'Fecha de vencimiento actualizada al {debt.due_date.strftime("%d/%m/%Y")}.')
+        except ValueError:
+            messages.error(request, 'La fecha de vencimiento ingresada no es válida.')
 
     return redirect('customers:debt_detail', pk=debt.pk)

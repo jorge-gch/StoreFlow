@@ -17,8 +17,9 @@ urlpatterns = [
     path('compras/<int:pk>/', views.purchase_detail, name='purchase_detail'),
     path('compras/<int:pk>/anular/', views.purchase_cancel, name='purchase_cancel'),
 
-    # Cuentas por Pagar (Fase 7)
+    # Cuentas por Pagar
     path('cuentas-pagar/', views.debt_list, name='debt_list'),
     path('cuentas-pagar/<int:pk>/', views.debt_detail, name='debt_detail'),
     path('cuentas-pagar/<int:pk>/pagar/', views.debt_register_payment, name='debt_register_payment'),
+    path('cuentas-pagar/<int:pk>/vencimiento/', views.debt_update_due_date, name='debt_update_due_date'),
 ]
