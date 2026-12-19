@@ -18,7 +18,7 @@
         <div class="sidebar-category">General</div>
         <ul class="nav flex-column mb-1">
             <li class="nav-item">
-                <a class="nav-link {% if app == 'core' and url_name in 'dashboard,index' %}active{% endif %}" href="{% url 'core:dashboard' %}">
+                <a class="nav-link {% if app == 'core' and url_name in 'dashboard,index' %}active{% endif %}"{% if app == 'core' and url_name in 'dashboard,index' %} aria-current="page"{% endif %} href="{% url 'core:dashboard' %}">
                     <i class="bi bi-grid-1x2"></i>
                     <span>Dashboard</span>
                 </a>
@@ -28,43 +28,43 @@
         <div class="sidebar-category">Operaciones</div>
         <ul class="nav flex-column mb-1">
             <li class="nav-item">
-                <a class="nav-link {% if app == 'sales' and url_name == 'pos' %}active{% endif %}" href="{% url 'sales:pos' %}">
+                <a class="nav-link {% if app == 'sales' and url_name == 'pos' %}active{% endif %}"{% if app == 'sales' and url_name == 'pos' %} aria-current="page"{% endif %} href="{% url 'sales:pos' %}">
                     <i class="bi bi-cart-plus"></i>
                     <span>Punto de Venta (POS)</span>
                 </a>
             </li>
             <li class="nav-item">
-                <a class="nav-link {% if app == 'sales' and url_name != 'pos' %}active{% endif %}" href="{% url 'sales:sale_list' %}">
+                <a class="nav-link {% if app == 'sales' and url_name != 'pos' %}active{% endif %}"{% if app == 'sales' and url_name != 'pos' %} aria-current="page"{% endif %} href="{% url 'sales:sale_list' %}">
                     <i class="bi bi-receipt-cutoff"></i>
                     <span>Historial de Ventas</span>
                 </a>
             </li>
             <li class="nav-item">
-                <a class="nav-link {% if app == 'inventory' and url_name in 'product_list,product_create,product_detail,product_update' %}active{% endif %}" href="{% url 'inventory:product_list' %}">
+                <a class="nav-link {% if app == 'inventory' and url_name in 'product_list,product_create,product_detail,product_update' %}active{% endif %}"{% if app == 'inventory' and url_name in 'product_list,product_create,product_detail,product_update' %} aria-current="page"{% endif %} href="{% url 'inventory:product_list' %}">
                     <i class="bi bi-boxes"></i>
                     <span>Productos e Inventario</span>
                 </a>
             </li>
             <li class="nav-item">
-                <a class="nav-link {% if app == 'inventory' and url_name == 'movement_list' %}active{% endif %}" href="{% url 'inventory:movement_list' %}">
+                <a class="nav-link {% if app == 'inventory' and url_name == 'movement_list' %}active{% endif %}"{% if app == 'inventory' and url_name == 'movement_list' %} aria-current="page"{% endif %} href="{% url 'inventory:movement_list' %}">
                     <i class="bi bi-arrow-left-right"></i>
                     <span>Kardex y Movimientos</span>
                 </a>
             </li>
             <li class="nav-item">
-                <a class="nav-link {% if app == 'inventory' and url_name in 'category_list,category_update' %}active{% endif %}" href="{% url 'inventory:category_list' %}">
+                <a class="nav-link {% if app == 'inventory' and url_name in 'category_list,category_update' %}active{% endif %}"{% if app == 'inventory' and url_name in 'category_list,category_update' %} aria-current="page"{% endif %} href="{% url 'inventory:category_list' %}">
                     <i class="bi bi-tags"></i>
                     <span>Categorías</span>
                 </a>
             </li>
             <li class="nav-item">
-                <a class="nav-link {% if app == 'customers' and url_name in 'customer_list,customer_create,customer_detail,customer_update' %}active{% endif %}" href="{% url 'customers:customer_list' %}">
+                <a class="nav-link {% if app == 'customers' and url_name in 'customer_list,customer_create,customer_detail,customer_update' %}active{% endif %}"{% if app == 'customers' and url_name in 'customer_list,customer_create,customer_detail,customer_update' %} aria-current="page"{% endif %} href="{% url 'customers:customer_list' %}">
                     <i class="bi bi-people"></i>
                     <span>Clientes</span>
                 </a>
             </li>
             <li class="nav-item">
-                <a class="nav-link {% if app == 'customers' and url_name in 'debt_list,debt_detail' %}active{% endif %}" href="{% url 'customers:debt_list' %}">
+                <a class="nav-link {% if app == 'customers' and url_name in 'debt_list,debt_detail' %}active{% endif %}"{% if app == 'customers' and url_name in 'debt_list,debt_detail' %} aria-current="page"{% endif %} href="{% url 'customers:debt_list' %}">
                     <i class="bi bi-wallet2"></i>
                     <span>Cuentas por Cobrar</span>
                 </a>
@@ -75,31 +75,31 @@
             <div class="sidebar-category">Administración</div>
             <ul class="nav flex-column mb-1">
                 <li class="nav-item">
-                    <a class="nav-link {% if app == 'suppliers' and url_name in 'supplier_list,supplier_create,supplier_detail,supplier_update' %}active{% endif %}" href="{% url 'suppliers:supplier_list' %}">
+                    <a class="nav-link {% if app == 'suppliers' and url_name in 'supplier_list,supplier_create,supplier_detail,supplier_update' %}active{% endif %}"{% if app == 'suppliers' and url_name in 'supplier_list,supplier_create,supplier_detail,supplier_update' %} aria-current="page"{% endif %} href="{% url 'suppliers:supplier_list' %}">
                         <i class="bi bi-building"></i>
                         <span>Proveedores</span>
                     </a>
                 </li>
                 <li class="nav-item">
-                    <a class="nav-link {% if app == 'suppliers' and url_name in 'purchase_list,purchase_create,purchase_detail' %}active{% endif %}" href="{% url 'suppliers:purchase_list' %}">
+                    <a class="nav-link {% if app == 'suppliers' and url_name in 'purchase_list,purchase_create,purchase_detail' %}active{% endif %}"{% if app == 'suppliers' and url_name in 'purchase_list,purchase_create,purchase_detail' %} aria-current="page"{% endif %} href="{% url 'suppliers:purchase_list' %}">
                         <i class="bi bi-truck"></i>
                         <span>Compras de Mercancía</span>
                     </a>
                 </li>
                 <li class="nav-item">
-                    <a class="nav-link {% if app == 'suppliers' and url_name in 'debt_list,debt_detail' %}active{% endif %}" href="{% url 'suppliers:debt_list' %}">
+                    <a class="nav-link {% if app == 'suppliers' and url_name in 'debt_list,debt_detail' %}active{% endif %}"{% if app == 'suppliers' and url_name in 'debt_list,debt_detail' %} aria-current="page"{% endif %} href="{% url 'suppliers:debt_list' %}">
                         <i class="bi bi-cash-stack"></i>
                         <span>Cuentas por Pagar</span>
                     </a>
                 </li>
                 <li class="nav-item">
-                    <a class="nav-link {% if app == 'finance' %}active{% endif %}" href="{% url 'finance:movement_list' %}">
+                    <a class="nav-link {% if app == 'finance' %}active{% endif %}"{% if app == 'finance' %} aria-current="page"{% endif %} href="{% url 'finance:movement_list' %}">
                         <i class="bi bi-cash-coin"></i>
                         <span>Ingresos y Egresos</span>
                     </a>
                 </li>
                 <li class="nav-item">
-                    <a class="nav-link {% if app == 'reports' %}active{% endif %}" href="{% url 'reports:dashboard' %}">
+                    <a class="nav-link {% if app == 'reports' %}active{% endif %}"{% if app == 'reports' %} aria-current="page"{% endif %} href="{% url 'reports:dashboard' %}">
                         <i class="bi bi-bar-chart-line"></i>
                         <span>Reportes y Analítica</span>
                     </a>

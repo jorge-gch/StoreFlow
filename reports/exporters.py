@@ -9,6 +9,17 @@ from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer
 
 
+_EXCEL_FORMULA_PREFIXES = ('=', '+', '-', '@', '\t', '\r')
+
+
+def _sanitize_excel_cell(value):
+    """Neutraliza valores de texto que podrían interpretarse como fórmulas en Excel."""
+    if isinstance(value, str) and value:
+        if value[0] in _EXCEL_FORMULA_PREFIXES or value.lstrip(' ')[:1] in _EXCEL_FORMULA_PREFIXES:
+            return f"'{value}"
+    return value
+
+
 def export_to_excel(title, headers, rows, filename):
     """
     Genera un archivo Excel (.xlsx) formateado a partir de encabezados y filas.
@@ -18,12 +29,12 @@ def export_to_excel(title, headers, rows, filename):
     ws.title = title[:31]
 
     # Título del reporte
-    ws.append([title])
+    ws.append([_sanitize_excel_cell(title)])
     ws['A1'].font = Font(bold=True, size=14, color='1E293B')
     ws.append([])
 
     # Encabezados
-    ws.append(headers)
+    ws.append([_sanitize_excel_cell(h) for h in headers])
     header_row = ws.max_row
     header_fill = PatternFill(start_color='0D6EFD', end_color='0D6EFD', fill_type='solid')
     header_font = Font(bold=True, color='FFFFFF')
@@ -36,7 +47,7 @@ def export_to_excel(title, headers, rows, filename):
 
     # Filas de datos
     for row in rows:
-        ws.append(list(row))
+        ws.append([_sanitize_excel_cell(v) for v in row])
 
     # Autoajustar ancho de columnas
     for col_idx in range(1, len(headers) + 1):

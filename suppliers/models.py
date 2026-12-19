@@ -142,11 +142,21 @@ class Purchase(models.Model):
         if self.status == self.STATUS_CANCELLED:
             raise ValueError("Esta compra ya se encuentra anulada.")
 
-        # Verificar si hay suficiente stock de cada producto para revertir la compra
-        for item in self.items.select_related('product').all():
-            if item.product.stock < item.quantity:
+        # Verificar si hay suficiente stock de cada producto (agregando cantidades duplicadas)
+        # y bloquear las filas involucradas antes de descontar inventario.
+        required_by_product = {}
+        for item in self.items.all():
+            required_by_product[item.product_id] = required_by_product.get(item.product_id, 0) + item.quantity
+
+        locked_products = {
+            p.id: p
+            for p in Product.objects.select_for_update().filter(id__in=required_by_product.keys())
+        }
+        for prod_id, required_qty in required_by_product.items():
+            product = locked_products[prod_id]
+            if product.stock < required_qty:
                 raise ValueError(
-                    f"No se puede anular la compra. El producto '{item.product.name}' ya ha sido vendido y solo cuenta con {item.product.stock} unidades en stock (se requieren {item.quantity})."
+                    f"No se puede anular la compra. El producto '{product.name}' ya ha sido vendido y solo cuenta con {product.stock} unidades en stock (se requieren {required_qty})."
                 )
 
         from django.utils import timezone
@@ -156,8 +166,8 @@ class Purchase(models.Model):
         self.save(update_fields=['status', 'cancellation_reason', 'cancelled_at'])
 
         # Descontar del inventario con Kardex
-        for item in self.items.select_related('product').all():
-            item.product.adjust_stock(
+        for item in self.items.all():
+            locked_products[item.product_id].adjust_stock(
                 quantity=item.quantity,
                 movement_type=InventoryMovement.MOVEMENT_OUT,
                 reference=f"Reversión por anulación Compra #{self.invoice_number}",

@@ -219,3 +219,90 @@ class SupplierDebtTestCase(TestCase):
         self.client.login(username='emp_sdebt', password='Password123!')
         response = self.client.get(reverse('suppliers:debt_list'))
         self.assertEqual(response.status_code, 302)
+
+    def test_purchase_form_escapes_product_catalog_safely(self):
+        """El catálogo embebido en el formulario de compras debe usar json_script y escapar HTML."""
+        Product.objects.create(
+            name='</script><img src=x onerror=alert(1)>',
+            sku='XSS-001',
+            category=self.category,
+            cost_price=Decimal('1000.00'),
+            sale_price=Decimal('1500.00'),
+            stock=5,
+            min_stock=1,
+        )
+        self.assertTrue(self.client.login(username='admin_sdebt', password='Password123!'))
+        res = self.client.get(reverse('suppliers:purchase_create'))
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, 'id="purchase-catalog-data"')
+        self.assertNotContains(res, '</script><img src=x')
+
+    def test_purchase_cancel_and_debt_payment_require_post(self):
+        """Anular compra y registrar pago a proveedor deben rechazar GET con 405."""
+        purchase = Purchase.objects.create(
+            invoice_number='COM-POST-01',
+            supplier=self.supplier,
+            user=self.admin,
+            total=Decimal('5000.00'),
+            payment_method=Purchase.PAYMENT_CREDIT,
+        )
+        debt = SupplierDebt.objects.create(
+            supplier=self.supplier,
+            purchase=purchase,
+            total_amount=Decimal('5000.00'),
+            paid_amount=Decimal('0.00'),
+            pending_balance=Decimal('5000.00'),
+        )
+        self.assertTrue(self.client.login(username='admin_sdebt', password='Password123!'))
+        self.assertEqual(self.client.get(reverse('suppliers:purchase_cancel', kwargs={'pk': purchase.pk})).status_code, 405)
+        self.assertEqual(self.client.get(reverse('suppliers:debt_register_payment', kwargs={'pk': debt.pk})).status_code, 405)
+
+    def test_purchase_list_ignores_invalid_filters(self):
+        """Filtros inválidos en el listado de compras no deben provocar error 500."""
+        self.assertTrue(self.client.login(username='admin_sdebt', password='Password123!'))
+        res = self.client.get(
+            reverse('suppliers:purchase_list'),
+            {'supplier': 'abc', 'date': 'invalida'},
+        )
+        self.assertEqual(res.status_code, 200)
+
+    def test_supplier_list_avoids_n_plus_one_queries(self):
+        """El listado de proveedores debe ejecutar un número constante de consultas sin N+1."""
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        self.assertTrue(self.client.login(username='admin_sdebt', password='Password123!'))
+        url = reverse('suppliers:supplier_list')
+
+        def create_supplier_with_purchase_and_debt(idx):
+            sup = Supplier.objects.create(name=f'Proveedor N1 {idx}', phone=f'60100000{idx:02d}')
+            pur = Purchase.objects.create(
+                invoice_number=f'COM-N1-{idx:03d}',
+                supplier=sup,
+                user=self.admin,
+                payment_method=Purchase.PAYMENT_CREDIT,
+                subtotal=Decimal('250.00'),
+                total=Decimal('250.00'),
+            )
+            SupplierDebt.objects.create(
+                supplier=sup,
+                purchase=pur,
+                total_amount=Decimal('250.00'),
+                paid_amount=Decimal('50.00'),
+                pending_balance=Decimal('200.00'),
+            )
+            return sup
+
+        create_supplier_with_purchase_and_debt(1)
+        with CaptureQueriesContext(connection) as ctx_small:
+            res_small = self.client.get(url)
+        self.assertEqual(res_small.status_code, 200)
+        self.assertContains(res_small, '1 órdenes')
+        self.assertContains(res_small, '$200,00')
+
+        for i in range(2, 8):
+            create_supplier_with_purchase_and_debt(i)
+        with CaptureQueriesContext(connection) as ctx_large:
+            res_large = self.client.get(url)
+        self.assertEqual(res_large.status_code, 200)
+        self.assertEqual(len(ctx_small.captured_queries), len(ctx_large.captured_queries))

@@ -69,7 +69,7 @@
             <div class="mb-2">
                 <div class="input-group">
                     <span class="input-group-text bg-white border-end-0 text-muted"><i class="bi bi-search"></i></span>
-                    <input type="text" id="posSearchInput" class="form-control border-start-0" placeholder="Buscar por nombre o código SKU..." autocomplete="off">
+                    <input type="text" id="posSearchInput" class="form-control border-start-0" placeholder="Buscar por nombre o código SKU..." aria-label="Buscar producto por nombre o SKU" autocomplete="off">
                 </div>
             </div>
 
@@ -96,8 +96,8 @@
                     <i class="bi bi-receipt text-primary me-2"></i>Orden Actual
                     <span class="badge bg-primary-subtle text-primary ms-1" id="cartItemCountBadge">0</span>
                 </h6>
-                <button type="button" class="btn btn-sm btn-outline-danger" id="btnEmptyCart" title="Vaciar carrito">
-                    <i class="bi bi-trash"></i>
+                <button type="button" class="btn btn-sm btn-outline-danger" id="btnEmptyCart" title="Vaciar carrito" aria-label="Vaciar carrito">
+                    <i class="bi bi-trash" aria-hidden="true"></i>
                 </button>
             </div>
 
@@ -129,7 +129,7 @@
 
                     <div class="row g-2 mb-2">
                         <div class="col-7">
-                            <label class="form-label small fw-semibold text-secondary mb-1">Cliente</label>
+                            <label for="customerSelect" class="form-label small fw-semibold text-secondary mb-1">Cliente</label>
                             <select name="customer_id" class="form-select form-select-sm" id="customerSelect">
                                 <option value="">Consumidor Final (General)</option>
                                 {% for customer in customers %}
@@ -138,7 +138,7 @@
                             </select>
                         </div>
                         <div class="col-5">
-                            <label class="form-label small fw-semibold text-secondary mb-1">Método de Pago</label>
+                            <label for="posPaymentMethod" class="form-label small fw-semibold text-secondary mb-1">Método de Pago</label>
                             <select name="payment_method" id="posPaymentMethod" class="form-select form-select-sm" required>
                                 <option value="cash" selected>Efectivo</option>
                                 <option value="transfer">Transferencia</option>
@@ -151,22 +151,22 @@
                     <!-- Campos condicionales para Crédito / Parcial -->
                     <div class="row g-2 mb-2 d-none" id="posCreditExtras">
                         <div class="col-6 d-none" id="posInitialPaymentGroup">
-                            <label class="form-label small fw-semibold text-primary mb-1">Abono Inicial ($)</label>
+                            <label for="posInitialPaymentInput" class="form-label small fw-semibold text-primary mb-1">Abono Inicial ($)</label>
                             <input type="number" step="0.01" min="0" name="initial_payment" id="posInitialPaymentInput" class="form-control form-control-sm text-end" value="0.00">
                         </div>
                         <div class="col-6" id="posDueDateGroup">
-                            <label class="form-label small fw-semibold text-secondary mb-1">Vencimiento (Opcional)</label>
+                            <label for="posDueDateInput" class="form-label small fw-semibold text-secondary mb-1">Vencimiento (Opcional)</label>
                             <input type="date" name="due_date" id="posDueDateInput" class="form-control form-control-sm">
                         </div>
                     </div>
 
                     <div class="row g-2 mb-2 align-items-center">
                         <div class="col-6">
-                            <label class="form-label small text-muted mb-1">Descuento ($)</label>
+                            <label for="posDiscountInput" class="form-label small text-muted mb-1">Descuento ($)</label>
                             <input type="number" step="0.01" min="0" name="discount" id="posDiscountInput" class="form-control form-control-sm text-end" value="0.00">
                         </div>
                         <div class="col-6" id="posCashReceivedGroup">
-                            <label class="form-label small text-muted mb-1">Efectivo Recibido ($)</label>
+                            <label for="posCashReceivedInput" class="form-label small text-muted mb-1">Efectivo Recibido ($)</label>
                             <input type="number" step="0.01" min="0" id="posCashReceivedInput" class="form-control form-control-sm text-end" placeholder="Opcional">
                         </div>
                     </div>
@@ -257,8 +257,9 @@
                 const col = document.createElement('div');
                 col.className = 'col-6 col-md-4 col-xl-3';
 
-                const card = document.createElement('div');
-                card.className = 'card product-card p-2 h-100 d-flex flex-column justify-content-between';
+                const card = document.createElement('button');
+                card.type = 'button';
+                card.className = 'card product-card p-2 h-100 w-100 d-flex flex-column justify-content-between';
 
                 const topWrap = document.createElement('div');
                 const skuBadge = document.createElement('div');
@@ -384,6 +385,7 @@
                 const btnMinus = document.createElement('button');
                 btnMinus.type = 'button';
                 btnMinus.className = 'btn btn-outline-secondary px-2';
+                btnMinus.setAttribute('aria-label', `Disminuir cantidad de ${item.name}`);
                 btnMinus.textContent = '-';
                 btnMinus.addEventListener('click', () => {
                     if (cart[index].quantity > 1) cart[index].quantity -= 1;
@@ -396,11 +398,13 @@
                 qtyInput.className = 'form-control text-center px-1 tabular-nums';
                 qtyInput.readOnly = true;
                 qtyInput.style.maxWidth = '38px';
+                qtyInput.setAttribute('aria-label', `Cantidad de ${item.name}`);
                 qtyInput.value = String(item.quantity);
 
                 const btnPlus = document.createElement('button');
                 btnPlus.type = 'button';
                 btnPlus.className = 'btn btn-outline-secondary px-2';
+                btnPlus.setAttribute('aria-label', `Aumentar cantidad de ${item.name}`);
                 btnPlus.textContent = '+';
                 btnPlus.addEventListener('click', () => {
                     if (cart[index].quantity < cart[index].stock) {
@@ -426,7 +430,8 @@
                 btnDel.type = 'button';
                 btnDel.className = 'btn btn-link text-danger p-0';
                 btnDel.title = 'Quitar';
-                btnDel.innerHTML = '<i class="bi bi-x-circle"></i>';
+                btnDel.setAttribute('aria-label', `Quitar ${item.name} del carrito`);
+                btnDel.innerHTML = '<i class="bi bi-x-circle" aria-hidden="true"></i>';
                 btnDel.addEventListener('click', () => {
                     cart.splice(index, 1);
                     updateCartUI();

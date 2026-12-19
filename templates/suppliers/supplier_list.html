@@ -30,20 +30,20 @@
             <div class="col-12 col-md-7">
                 <div class="input-group">
                     <span class="input-group-text bg-white border-end-0 text-muted"><i class="bi bi-search"></i></span>
-                    <input type="text" name="q" value="{{ search }}" class="form-control border-start-0" placeholder="Buscar por razón social, contacto, NIT o teléfono...">
+                    <input type="text" name="q" value="{{ search }}" class="form-control border-start-0" placeholder="Buscar por razón social, contacto, NIT o teléfono..." aria-label="Buscar proveedores">
                 </div>
             </div>
             <div class="col-6 col-md-3">
-                <select name="status" class="form-select">
+                <select name="status" class="form-select" aria-label="Filtrar por estado">
                     <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Proveedores Activos</option>
                     <option value="inactive" {% if status_filter == 'inactive' %}selected{% endif %}>Proveedores Inactivos</option>
                     <option value="all" {% if status_filter == 'all' %}selected{% endif %}>Todos los Registros</option>
                 </select>
             </div>
             <div class="col-6 col-md-2 d-flex gap-2">
-                <button type="submit" class="btn btn-primary w-100"><i class="bi bi-filter"></i> Filtrar</button>
+                <button type="submit" class="btn btn-primary w-100"><i class="bi bi-filter" aria-hidden="true"></i> Filtrar</button>
                 {% if search or status_filter != 'active' %}
-                    <a href="{% url 'suppliers:supplier_list' %}" class="btn btn-outline-secondary" title="Limpiar"><i class="bi bi-x-lg"></i></a>
+                    <a href="{% url 'suppliers:supplier_list' %}" class="btn btn-outline-secondary" title="Limpiar" aria-label="Limpiar filtros"><i class="bi bi-x-lg" aria-hidden="true"></i></a>
                 {% endif %}
             </div>
         </form>
@@ -91,11 +91,11 @@
                                 </a>
                             </td>
                             <td class="text-center">
-                                <span class="badge bg-info-subtle text-info">{{ supplier.total_purchases }} órdenes</span>
+                                <span class="badge bg-info-subtle text-info">{{ supplier.completed_purchases_count }} órdenes</span>
                             </td>
                             <td class="text-center">
-                                {% if supplier.total_debt > 0 %}
-                                    <span class="badge bg-danger">${{ supplier.total_debt|floatformat:2 }}</span>
+                                {% if supplier.pending_debt_total > 0 %}
+                                    <span class="badge bg-danger">${{ supplier.pending_debt_total|floatformat:2 }}</span>
                                 {% else %}
                                     <span class="badge bg-success-subtle text-success">Al día ($0.00)</span>
                                 {% endif %}
@@ -109,19 +109,19 @@
                             </td>
                             <td class="text-end">
                                 <div class="d-inline-flex gap-1">
-                                    <a href="{% url 'suppliers:supplier_detail' supplier.pk %}" class="btn btn-sm btn-outline-secondary" title="Ver Detalle y Facturas">
-                                        <i class="bi bi-eye"></i>
+                                    <a href="{% url 'suppliers:supplier_detail' supplier.pk %}" class="btn btn-sm btn-outline-secondary" title="Ver Detalle y Facturas" aria-label="Ver detalle y facturas de {{ supplier.name }}">
+                                        <i class="bi bi-eye" aria-hidden="true"></i>
                                     </a>
-                                    <a href="{% url 'suppliers:supplier_update' supplier.pk %}" class="btn btn-sm btn-outline-primary" title="Editar">
-                                        <i class="bi bi-pencil"></i>
+                                    <a href="{% url 'suppliers:supplier_update' supplier.pk %}" class="btn btn-sm btn-outline-primary" title="Editar" aria-label="Editar proveedor {{ supplier.name }}">
+                                        <i class="bi bi-pencil" aria-hidden="true"></i>
                                     </a>
                                     <form method="post" action="{% url 'suppliers:supplier_toggle_active' supplier.pk %}" class="d-inline"
                                           data-confirm="¿Confirma {% if supplier.is_active %}desactivar{% else %}reactivar{% endif %} al proveedor «{{ supplier.name }}»?"
                                           data-confirm-title="{% if supplier.is_active %}Desactivar proveedor{% else %}Activar proveedor{% endif %}"
                                           data-confirm-variant="{% if supplier.is_active %}danger{% else %}success{% endif %}">
                                         {% csrf_token %}
-                                        <button type="submit" class="btn btn-sm btn-outline-{% if supplier.is_active %}danger{% else %}success{% endif %}" title="{% if supplier.is_active %}Desactivar{% else %}Activar{% endif %}">
-                                            <i class="bi bi-power"></i>
+                                        <button type="submit" class="btn btn-sm btn-outline-{% if supplier.is_active %}danger{% else %}success{% endif %}" title="{% if supplier.is_active %}Desactivar{% else %}Activar{% endif %}" aria-label="{% if supplier.is_active %}Desactivar{% else %}Activar{% endif %} proveedor {{ supplier.name }}">
+                                            <i class="bi bi-power" aria-hidden="true"></i>
                                         </button>
                                     </form>
                                 </div>
@@ -144,19 +144,21 @@
     {% if page_obj.has_other_pages %}
         <div class="card-footer bg-white py-3 d-flex justify-content-between align-items-center">
             <span class="small text-muted">Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>
-            <ul class="pagination pagination-sm mb-0">
-                {% if page_obj.has_previous %}
-                    <li class="page-item"><a class="page-link" href="?page={{ page_obj.previous_page_number }}&q={{ search }}&status={{ status_filter }}">&laquo;</a></li>
-                {% endif %}
-                {% for num in page_obj.paginator.page_range %}
-                    <li class="page-item {% if page_obj.number == num %}active{% endif %}">
-                        <a class="page-link" href="?page={{ num }}&q={{ search }}&status={{ status_filter }}">{{ num }}</a>
-                    </li>
-                {% endfor %}
-                {% if page_obj.has_next %}
-                    <li class="page-item"><a class="page-link" href="?page={{ page_obj.next_page_number }}&q={{ search }}&status={{ status_filter }}">&raquo;</a></li>
-                {% endif %}
-            </ul>
+            <nav aria-label="Paginación">
+                <ul class="pagination pagination-sm mb-0">
+                    {% if page_obj.has_previous %}
+                        <li class="page-item"><a class="page-link" href="?page={{ page_obj.previous_page_number }}&q={{ search }}&status={{ status_filter }}" aria-label="Página anterior">&laquo;</a></li>
+                    {% endif %}
+                    {% for num in page_obj.paginator.page_range %}
+                        <li class="page-item {% if page_obj.number == num %}active{% endif %}">
+                            <a class="page-link" href="?page={{ num }}&q={{ search }}&status={{ status_filter }}"{% if page_obj.number == num %} aria-current="page"{% endif %}>{{ num }}</a>
+                        </li>
+                    {% endfor %}
+                    {% if page_obj.has_next %}
+                        <li class="page-item"><a class="page-link" href="?page={{ page_obj.next_page_number }}&q={{ search }}&status={{ status_filter }}" aria-label="Página siguiente">&raquo;</a></li>
+                    {% endif %}
+                </ul>
+            </nav>
         </div>
     {% endif %}
 </div>

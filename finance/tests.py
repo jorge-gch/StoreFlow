@@ -147,3 +147,12 @@ class FinanceModuleTestCase(TestCase):
         })
         self.assertEqual(res.status_code, 302)
         self.assertEqual(FinancialMovement.objects.filter(description='Arriendo noviembre').count(), 1)
+
+    def test_movement_list_ignores_invalid_filters(self):
+        """Filtros inválidos en Finanzas no deben causar error 500."""
+        self.assertTrue(self.client.login(username='admin_fin', password='Password123!'))
+        res = self.client.get(
+            reverse('finance:movement_list'),
+            {'category': 'abc', 'date_from': 'invalida', 'date_to': 'invalida'},
+        )
+        self.assertEqual(res.status_code, 200)

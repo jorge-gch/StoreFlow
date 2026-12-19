@@ -4,21 +4,43 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.core.paginator import Paginator
-from django.db.models import Q, Sum
+from django.db.models import Q, Sum, Count, OuterRef, Subquery, Value, DecimalField
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 from .models import Customer, CustomerDebt, CustomerPayment
 from .forms import CustomerForm, CustomerPaymentForm
+from sales.models import Sale
 
 @login_required
 def customer_list(request):
     """
-    Listado y búsqueda de clientes.
+    Listado y búsqueda de clientes con conteo de compras y deuda anotados (sin N+1).
     """
     search = request.GET.get('q', '').strip()
     status_filter = request.GET.get('status', 'active')
 
-    customers = Customer.objects.all()
+    completed_sales_sq = (
+        Sale.objects.filter(customer=OuterRef('pk'), status=Sale.STATUS_COMPLETED)
+        .values('customer')
+        .annotate(cnt=Count('id'))
+        .values('cnt')[:1]
+    )
+    pending_debt_sq = (
+        CustomerDebt.objects.filter(customer=OuterRef('pk'), is_paid=False, is_cancelled=False)
+        .values('customer')
+        .annotate(total=Sum('pending_balance'))
+        .values('total')[:1]
+    )
+
+    customers = Customer.objects.annotate(
+        completed_purchases_count=Coalesce(Subquery(completed_sales_sq), Value(0)),
+        pending_debt_total=Coalesce(
+            Subquery(pending_debt_sq),
+            Value(Decimal('0.00')),
+            output_field=DecimalField(max_digits=12, decimal_places=2),
+        ),
+    )
 
     if search:
         customers = customers.filter(
@@ -41,7 +63,7 @@ def customer_list(request):
         'page_obj': page_obj,
         'search': search,
         'status_filter': status_filter,
-        'total_count': customers.count(),
+        'total_count': paginator.count,
     }
     return render(request, 'customers/customer_list.html', context)
 
@@ -197,31 +219,29 @@ def debt_detail(request, pk):
 
 
 @login_required
+@require_POST
 def debt_register_payment(request, pk):
     """
     Registra un abono a una cuenta por cobrar.
     """
     debt = get_object_or_404(CustomerDebt, pk=pk)
 
-    if request.method == 'POST':
-        form = CustomerPaymentForm(request.POST)
-        if form.is_valid():
-            try:
-                debt.register_payment(
-                    amount=form.cleaned_data['amount'],
-                    payment_method=form.cleaned_data['payment_method'],
-                    user=request.user,
-                    notes=form.cleaned_data.get('notes', '')
-                )
-                messages.success(request, f'Abono de ${form.cleaned_data["amount"]:,.2f} registrado correctamente.')
-            except ValueError as e:
-                messages.error(request, str(e))
-        else:
-            for field, errors in form.errors.items():
-                for error in errors:
-                    messages.error(request, f'{error}')
+    form = CustomerPaymentForm(request.POST)
+    if form.is_valid():
+        try:
+            debt.register_payment(
+                amount=form.cleaned_data['amount'],
+                payment_method=form.cleaned_data['payment_method'],
+                user=request.user,
+                notes=form.cleaned_data.get('notes', '')
+            )
+            messages.success(request, f'Abono de ${form.cleaned_data["amount"]:,.2f} registrado correctamente.')
+        except ValueError as e:
+            messages.error(request, str(e))
     else:
-        messages.error(request, 'Método no permitido.')
+        for field, errors in form.errors.items():
+            for error in errors:
+                messages.error(request, f'{error}')
 
     return redirect('customers:debt_detail', pk=debt.pk)
 

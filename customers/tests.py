@@ -168,3 +168,57 @@ class CustomerDebtTestCase(TestCase):
         self.assertEqual(list_res.status_code, 200)
         self.assertEqual(list_res.context['overdue_count'], 1)
         self.assertContains(list_res, self.sale.invoice_number)
+
+    def test_debt_register_payment_requires_post(self):
+        """Registrar abono debe rechazar peticiones GET con 405."""
+        debt = CustomerDebt.objects.create(
+            customer=self.customer,
+            sale=self.sale,
+            total_amount=Decimal('100.00'),
+            paid_amount=Decimal('0.00'),
+            pending_balance=Decimal('100.00'),
+        )
+        self.assertTrue(self.client.login(username='admin_debt', password='Password123!'))
+        url = reverse('customers:debt_register_payment', kwargs={'pk': debt.pk})
+        self.assertEqual(self.client.get(url).status_code, 405)
+
+    def test_customer_list_avoids_n_plus_one_queries(self):
+        """El listado de clientes debe ejecutar un número constante de consultas sin N+1."""
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        self.assertTrue(self.client.login(username='admin_debt', password='Password123!'))
+        url = reverse('customers:customer_list')
+
+        def create_customer_with_sale_and_debt(idx):
+            c = Customer.objects.create(name=f'Cliente N1 {idx}', phone=f'30000000{idx:02d}')
+            s = Sale.objects.create(
+                invoice_number=f'FAC-N1-{idx:03d}',
+                customer=c,
+                user=self.admin,
+                payment_method=Sale.PAYMENT_CREDIT,
+                subtotal=Decimal('120.00'),
+                total=Decimal('120.00'),
+            )
+            CustomerDebt.objects.create(
+                customer=c,
+                sale=s,
+                total_amount=Decimal('120.00'),
+                paid_amount=Decimal('20.00'),
+                pending_balance=Decimal('100.00'),
+            )
+            return c
+
+        create_customer_with_sale_and_debt(1)
+        with CaptureQueriesContext(connection) as ctx_small:
+            res_small = self.client.get(url)
+        self.assertEqual(res_small.status_code, 200)
+        self.assertContains(res_small, '1 compras')
+        self.assertContains(res_small, '$100,00')
+
+        for i in range(2, 8):
+            create_customer_with_sale_and_debt(i)
+        with CaptureQueriesContext(connection) as ctx_large:
+            res_large = self.client.get(url)
+        self.assertEqual(res_large.status_code, 200)
+        self.assertEqual(len(ctx_small.captured_queries), len(ctx_large.captured_queries))

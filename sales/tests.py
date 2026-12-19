@@ -152,19 +152,50 @@ class SalesTestCase(TestCase):
 
     def test_pos_rejects_invalid_payment_method_and_zero_qty_items(self):
         """El POS debe rechazar métodos de pago inválidos y carritos sin cantidades válidas."""
-        self.client.login(username='seller_sales', password='Password123!')
+        self.assertTrue(self.client.login(username='seller_test', password='Password123!'))
         initial_count = Sale.objects.count()
+        pos_url = reverse('sales:pos')
 
-        res_method = self.client.post(reverse('sales:pos'), {
+        res_method = self.client.post(pos_url, {
             'payment_method': 'bitcoin_invalido',
             'items_json': json.dumps([{'product_id': self.product1.id, 'quantity': 1}]),
         })
-        self.assertEqual(res_method.status_code, 302)
+        self.assertRedirects(res_method, pos_url)
         self.assertEqual(Sale.objects.count(), initial_count)
 
-        res_zero = self.client.post(reverse('sales:pos'), {
+        res_zero = self.client.post(pos_url, {
             'payment_method': Sale.PAYMENT_CASH,
             'items_json': json.dumps([{'product_id': self.product1.id, 'quantity': 0}]),
         })
-        self.assertEqual(res_zero.status_code, 302)
+        self.assertRedirects(res_zero, pos_url)
         self.assertEqual(Sale.objects.count(), initial_count)
+
+    def test_pos_rejects_malformed_payloads_without_500(self):
+        """Cargas malformadas en POS deben redirigir con error controlado sin 500 ni ventas creadas."""
+        self.assertTrue(self.client.login(username='seller_test', password='Password123!'))
+        pos_url = reverse('sales:pos')
+
+        payloads = [
+            {'payment_method': Sale.PAYMENT_CASH, 'items_json': '[123]'},
+            {
+                'payment_method': Sale.PAYMENT_CASH,
+                'discount': 'NaN',
+                'items_json': json.dumps([{'product_id': self.product1.id, 'quantity': 1}]),
+            },
+            {
+                'payment_method': Sale.PAYMENT_CASH,
+                'customer_id': 'abc',
+                'items_json': json.dumps([{'product_id': self.product1.id, 'quantity': 1}]),
+            },
+        ]
+        for payload in payloads:
+            res = self.client.post(pos_url, payload, follow=True)
+            self.assertEqual(res.status_code, 200)
+            self.assertEqual(Sale.objects.count(), 0)
+            self.assertNotContains(res, 'Traceback')
+
+    def test_sale_list_ignores_invalid_date_filter(self):
+        """Una fecha inválida en ?date= no debe provocar un error 500."""
+        self.assertTrue(self.client.login(username='seller_test', password='Password123!'))
+        res = self.client.get(reverse('sales:sale_list'), {'date': 'no-es-fecha'})
+        self.assertEqual(res.status_code, 200)

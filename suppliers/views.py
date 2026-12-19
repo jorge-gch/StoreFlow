@@ -1,4 +1,5 @@
 import json
+import logging
 from datetime import date
 from decimal import Decimal, InvalidOperation
 from django.shortcuts import render, redirect, get_object_or_404
@@ -6,7 +7,8 @@ from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Q, Sum
+from django.db.models import Q, Sum, Count, OuterRef, Subquery, Value, DecimalField
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 from .models import Supplier, Purchase, PurchaseItem, SupplierDebt, SupplierPayment
@@ -14,6 +16,7 @@ from .forms import SupplierForm, SupplierPaymentForm
 from inventory.models import Product, InventoryMovement
 from core.decorators import admin_required
 
+logger = logging.getLogger(__name__)
 VALID_PURCHASE_PAYMENT_METHODS = {choice[0] for choice in Purchase.PAYMENT_METHOD_CHOICES}
 
 
@@ -25,12 +28,32 @@ VALID_PURCHASE_PAYMENT_METHODS = {choice[0] for choice in Purchase.PAYMENT_METHO
 @admin_required
 def supplier_list(request):
     """
-    Listado y búsqueda de proveedores comerciales.
+    Listado y búsqueda de proveedores comerciales con conteo de compras y deuda anotados (sin N+1).
     """
     search = request.GET.get('q', '').strip()
     status_filter = request.GET.get('status', 'active')
 
-    suppliers = Supplier.objects.all()
+    completed_purchases_sq = (
+        Purchase.objects.filter(supplier=OuterRef('pk'), status=Purchase.STATUS_COMPLETED)
+        .values('supplier')
+        .annotate(cnt=Count('id'))
+        .values('cnt')[:1]
+    )
+    pending_debt_sq = (
+        SupplierDebt.objects.filter(supplier=OuterRef('pk'), is_paid=False, is_cancelled=False)
+        .values('supplier')
+        .annotate(total=Sum('pending_balance'))
+        .values('total')[:1]
+    )
+
+    suppliers = Supplier.objects.annotate(
+        completed_purchases_count=Coalesce(Subquery(completed_purchases_sq), Value(0)),
+        pending_debt_total=Coalesce(
+            Subquery(pending_debt_sq),
+            Value(Decimal('0.00')),
+            output_field=DecimalField(max_digits=12, decimal_places=2),
+        ),
+    )
 
     if search:
         suppliers = suppliers.filter(
@@ -54,7 +77,7 @@ def supplier_list(request):
         'page_obj': page_obj,
         'search': search,
         'status_filter': status_filter,
-        'total_count': suppliers.count(),
+        'total_count': paginator.count,
     }
     return render(request, 'suppliers/supplier_list.html', context)
 
@@ -167,7 +190,10 @@ def purchase_list(request):
         )
 
     if supplier_id:
-        purchases = purchases.filter(supplier_id=supplier_id)
+        if supplier_id.isdigit():
+            purchases = purchases.filter(supplier_id=int(supplier_id))
+        else:
+            supplier_id = ''
 
     if status_filter:
         purchases = purchases.filter(status=status_filter)
@@ -176,7 +202,11 @@ def purchase_list(request):
         purchases = purchases.filter(payment_method=method_filter)
 
     if date_filter:
-        purchases = purchases.filter(date__date=date_filter)
+        try:
+            parsed_date = date.fromisoformat(date_filter)
+            purchases = purchases.filter(date__date=parsed_date)
+        except ValueError:
+            date_filter = ''
 
     total_amount = purchases.filter(status=Purchase.STATUS_COMPLETED).aggregate(total=Sum('total'))['total'] or Decimal('0.00')
 
@@ -239,22 +269,30 @@ def purchase_create(request):
 
                 valid_items = []
                 for item in items_data:
-                    prod_id = item.get('product_id')
+                    if not isinstance(item, dict):
+                        raise ValueError('Formato de artículos inválido.')
                     try:
+                        prod_id = int(item.get('product_id'))
                         qty = int(item.get('quantity', 0))
                         unit_cost = Decimal(str(item.get('unit_cost', 0)))
                     except (TypeError, ValueError, InvalidOperation):
                         raise ValueError('Cantidad o costo unitario inválido en la lista de productos.')
+                    if prod_id <= 0:
+                        raise ValueError('Uno de los productos seleccionados no es válido.')
                     if qty <= 0:
                         continue
-                    if unit_cost < Decimal('0.00'):
-                        raise ValueError('El costo unitario no puede ser negativo.')
+                    if not unit_cost.is_finite() or unit_cost < Decimal('0.00'):
+                        raise ValueError('El costo unitario no puede ser negativo ni inválido.')
                     valid_items.append((prod_id, qty, unit_cost))
 
                 if not valid_items:
                     raise ValueError('Debe incluir al menos un producto con cantidad mayor a cero.')
 
-                supplier = get_object_or_404(Supplier, id=supplier_id, is_active=True)
+                if not supplier_id or not str(supplier_id).isdigit():
+                    raise ValueError('Debe seleccionar un proveedor válido.')
+                supplier = Supplier.objects.filter(id=int(supplier_id), is_active=True).first()
+                if not supplier:
+                    raise ValueError('El proveedor seleccionado no existe o está inactivo.')
 
                 # Crear compra
                 purchase = Purchase.objects.create(
@@ -269,7 +307,10 @@ def purchase_create(request):
                 subtotal_calc = Decimal('0.00')
 
                 for prod_id, qty, unit_cost in valid_items:
-                    product = Product.objects.select_for_update().get(id=prod_id)
+                    try:
+                        product = Product.objects.select_for_update().get(id=prod_id)
+                    except Product.DoesNotExist:
+                        raise ValueError('Uno de los productos seleccionados no existe.')
                     item_subtotal = unit_cost * qty
                     subtotal_calc += item_subtotal
 
@@ -301,9 +342,12 @@ def purchase_create(request):
 
                 # Auto-crear cuenta por pagar para compras a crédito o pago parcial
                 if payment_method in [Purchase.PAYMENT_CREDIT, Purchase.PAYMENT_PARTIAL]:
-                    initial_payment = Decimal(str(request.POST.get('initial_payment', '0') or '0'))
-                    if initial_payment < Decimal('0.00'):
-                        initial_payment = Decimal('0.00')
+                    try:
+                        initial_payment = Decimal(str(request.POST.get('initial_payment', '0') or '0'))
+                    except InvalidOperation:
+                        raise ValueError('El abono inicial ingresado no es válido.')
+                    if not initial_payment.is_finite() or initial_payment < Decimal('0.00'):
+                        raise ValueError('El abono inicial ingresado no es válido.')
                     if initial_payment > purchase.total:
                         raise ValueError('El abono inicial no puede ser mayor al total de la compra.')
 
@@ -347,8 +391,12 @@ def purchase_create(request):
                 messages.success(request, f'¡Compra #{purchase.invoice_number} registrada exitosamente por ${purchase.total:,.2f}!')
                 return redirect('suppliers:purchase_detail', pk=purchase.pk)
 
-        except Exception as e:
-            messages.error(request, f'Error al registrar la compra: {str(e)}')
+        except ValueError as ve:
+            messages.error(request, str(ve))
+            return redirect('suppliers:purchase_create')
+        except Exception:
+            logger.exception('Error inesperado al registrar compra')
+            messages.error(request, 'Ocurrió un error inesperado al registrar la compra. Intente nuevamente.')
             return redirect('suppliers:purchase_create')
 
     suppliers = Supplier.objects.filter(is_active=True)
@@ -369,7 +417,7 @@ def purchase_create(request):
     context = {
         'title': 'Registrar Compra de Mercancía',
         'suppliers': suppliers,
-        'products_catalog_json': json.dumps(products_catalog),
+        'products_catalog': products_catalog,
         'next_invoice': Purchase.generate_next_invoice_number(),
     }
     return render(request, 'suppliers/purchase_form.html', context)
@@ -394,25 +442,26 @@ def purchase_detail(request, pk):
 
 @login_required
 @admin_required
+@require_POST
 def purchase_cancel(request, pk):
     """
     Anula una compra y descuenta del inventario las unidades ingresadas.
     """
     purchase = get_object_or_404(Purchase, pk=pk)
 
-    if request.method == 'POST':
-        reason = request.POST.get('cancellation_reason', '').strip()
-        if not reason:
-            messages.error(request, 'Debe especificar el motivo de anulación de la compra.')
-            return redirect('suppliers:purchase_detail', pk=purchase.pk)
+    reason = request.POST.get('cancellation_reason', '').strip()
+    if not reason:
+        messages.error(request, 'Debe especificar el motivo de anulación de la compra.')
+        return redirect('suppliers:purchase_detail', pk=purchase.pk)
 
-        try:
-            purchase.cancel(user=request.user, reason=reason)
-            messages.warning(request, f'La compra #{purchase.invoice_number} ha sido anulada y el stock fue debitado del inventario.')
-        except ValueError as e:
-            messages.error(request, str(e))
-        except Exception as e:
-            messages.error(request, f'Error al anular la compra: {str(e)}')
+    try:
+        purchase.cancel(user=request.user, reason=reason)
+        messages.warning(request, f'La compra #{purchase.invoice_number} ha sido anulada y el stock fue debitado del inventario.')
+    except ValueError as e:
+        messages.error(request, str(e))
+    except Exception:
+        logger.exception('Error inesperado al anular compra #%s', purchase.pk)
+        messages.error(request, 'Ocurrió un error inesperado al anular la compra.')
 
     return redirect('suppliers:purchase_detail', pk=purchase.pk)
 
@@ -488,32 +537,30 @@ def debt_detail(request, pk):
 
 @login_required
 @admin_required
+@require_POST
 def debt_register_payment(request, pk):
     """
     Registra un pago o abono a un proveedor.
     """
     debt = get_object_or_404(SupplierDebt, pk=pk)
 
-    if request.method == 'POST':
-        form = SupplierPaymentForm(request.POST)
-        if form.is_valid():
-            try:
-                debt.register_payment(
-                    amount=form.cleaned_data['amount'],
-                    payment_method=form.cleaned_data['payment_method'],
-                    user=request.user,
-                    reference=form.cleaned_data.get('reference', ''),
-                    notes=form.cleaned_data.get('notes', '')
-                )
-                messages.success(request, f'Pago de ${form.cleaned_data["amount"]:,.2f} registrado correctamente.')
-            except ValueError as e:
-                messages.error(request, str(e))
-        else:
-            for field, errors in form.errors.items():
-                for error in errors:
-                    messages.error(request, f'{error}')
+    form = SupplierPaymentForm(request.POST)
+    if form.is_valid():
+        try:
+            debt.register_payment(
+                amount=form.cleaned_data['amount'],
+                payment_method=form.cleaned_data['payment_method'],
+                user=request.user,
+                reference=form.cleaned_data.get('reference', ''),
+                notes=form.cleaned_data.get('notes', '')
+            )
+            messages.success(request, f'Pago de ${form.cleaned_data["amount"]:,.2f} registrado correctamente.')
+        except ValueError as e:
+            messages.error(request, str(e))
     else:
-        messages.error(request, 'Método no permitido.')
+        for field, errors in form.errors.items():
+            for error in errors:
+                messages.error(request, f'{error}')
 
     return redirect('suppliers:debt_detail', pk=debt.pk)
 

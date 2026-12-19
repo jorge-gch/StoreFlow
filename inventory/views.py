@@ -1,3 +1,4 @@
+from datetime import date
 from decimal import Decimal
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
@@ -268,9 +269,15 @@ def movement_list(request):
     if m_type:
         movements = movements.filter(movement_type=m_type)
     if date_from:
-        movements = movements.filter(created_at__date__gte=date_from)
+        try:
+            movements = movements.filter(created_at__date__gte=date.fromisoformat(date_from))
+        except ValueError:
+            date_from = ''
     if date_to:
-        movements = movements.filter(created_at__date__lte=date_to)
+        try:
+            movements = movements.filter(created_at__date__lte=date.fromisoformat(date_to))
+        except ValueError:
+            date_to = ''
 
     paginator = Paginator(movements, 20)
     page_number = request.GET.get('page')

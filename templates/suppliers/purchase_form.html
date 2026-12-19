@@ -45,8 +45,8 @@
                 <h5 class="fw-bold text-dark mb-3"><i class="bi bi-building text-primary me-2"></i> Datos de la Compra</h5>
 
                 <div class="mb-3">
-                    <label class="form-label small fw-semibold text-secondary">Proveedor <span class="text-danger">*</span></label>
-                    <select name="supplier_id" class="form-select" required>
+                    <label for="supplierIdSelect" class="form-label small fw-semibold text-secondary">Proveedor <span class="text-danger">*</span></label>
+                    <select name="supplier_id" id="supplierIdSelect" class="form-select" required>
                         <option value="">Seleccione un proveedor...</option>
                         {% for sup in suppliers %}
                             <option value="{{ sup.id }}">{{ sup.name }} (NIT: {{ sup.tax_id|default:"S/N" }})</option>
@@ -55,12 +55,12 @@
                 </div>
 
                 <div class="mb-3">
-                    <label class="form-label small fw-semibold text-secondary">Factura del Proveedor (Opcional)</label>
-                    <input type="text" name="supplier_invoice" class="form-control" placeholder="Ej. FE-98421">
+                    <label for="supplierInvoiceInput" class="form-label small fw-semibold text-secondary">Factura del Proveedor (Opcional)</label>
+                    <input type="text" name="supplier_invoice" id="supplierInvoiceInput" class="form-control" placeholder="Ej. FE-98421">
                 </div>
 
                 <div class="mb-3">
-                    <label class="form-label small fw-semibold text-secondary">Método de Pago <span class="text-danger">*</span></label>
+                    <label for="purchasePaymentMethod" class="form-label small fw-semibold text-secondary">Método de Pago <span class="text-danger">*</span></label>
                     <select name="payment_method" id="purchasePaymentMethod" class="form-select" required>
                         <option value="cash" selected>Efectivo / Contado</option>
                         <option value="transfer">Transferencia Bancaria</option>
@@ -70,13 +70,13 @@
                 </div>
 
                 <div class="mb-3 d-none" id="purchaseInitialPaymentGroup">
-                    <label class="form-label small fw-semibold text-primary">Abono Inicial ($)</label>
+                    <label for="purchaseInitialPaymentInput" class="form-label small fw-semibold text-primary">Abono Inicial ($)</label>
                     <input type="number" step="0.01" min="0" name="initial_payment" id="purchaseInitialPaymentInput" class="form-control" value="0.00">
                 </div>
 
                 <div class="mb-3">
-                    <label class="form-label small fw-semibold text-secondary">Observaciones</label>
-                    <textarea name="notes" class="form-control" rows="2" placeholder="Detalles de entrega, lote, etc."></textarea>
+                    <label for="purchaseNotesInput" class="form-label small fw-semibold text-secondary">Observaciones</label>
+                    <textarea name="notes" id="purchaseNotesInput" class="form-control" rows="2" placeholder="Detalles de entrega, lote, etc."></textarea>
                 </div>
 
                 <div class="form-check form-switch mb-3">
@@ -112,18 +112,18 @@
                 <div class="p-3 bg-light rounded-3 border mb-3">
                     <div class="row g-2 align-items-end">
                         <div class="col-12 col-md-5">
-                            <label class="form-label small fw-semibold text-secondary mb-1">Seleccionar Producto</label>
+                            <label for="quickProductSelect" class="form-label small fw-semibold text-secondary mb-1">Seleccionar Producto</label>
                             <select id="quickProductSelect" class="form-select form-select-sm">
                                 <option value="">Buscar producto en catálogo...</option>
                                 <!-- Llenado dinámicamente -->
                             </select>
                         </div>
                         <div class="col-6 col-md-3">
-                            <label class="form-label small fw-semibold text-secondary mb-1">Costo Unitario ($)</label>
+                            <label for="quickCostInput" class="form-label small fw-semibold text-secondary mb-1">Costo Unitario ($)</label>
                             <input type="number" step="0.01" min="0" id="quickCostInput" class="form-control form-control-sm" placeholder="0.00">
                         </div>
                         <div class="col-6 col-md-2">
-                            <label class="form-label small fw-semibold text-secondary mb-1">Cantidad</label>
+                            <label for="quickQtyInput" class="form-label small fw-semibold text-secondary mb-1">Cantidad</label>
                             <input type="number" min="1" value="1" id="quickQtyInput" class="form-control form-control-sm text-center">
                         </div>
                         <div class="col-12 col-md-2">
@@ -163,6 +163,7 @@
 {% endblock %}
 
 {% block extra_js %}
+{{ products_catalog|json_script:"purchase-catalog-data" }}
 <script>
     document.addEventListener('DOMContentLoaded', function () {
         const paymentSelect = document.getElementById('purchasePaymentMethod');
@@ -179,7 +180,7 @@
             });
         }
 
-        const catalog = {{ products_catalog_json|safe }};
+        const catalog = JSON.parse(document.getElementById('purchase-catalog-data').textContent || '[]');
         let items = [];
 
         const productSelect = document.getElementById('quickProductSelect');
@@ -255,7 +256,7 @@
 
         function updateUI() {
             if (items.length === 0) {
-                itemsBody.innerHTML = '';
+                itemsBody.textContent = '';
                 itemsBody.appendChild(emptyRow);
                 linesCount.textContent = '0';
                 totalLabel.textContent = '$0.00';
@@ -264,7 +265,7 @@
                 return;
             }
 
-            itemsBody.innerHTML = '';
+            itemsBody.textContent = '';
             let total = 0;
 
             items.forEach((item, index) => {
@@ -272,55 +273,78 @@
                 total += subtotal;
 
                 const tr = document.createElement('tr');
-                tr.innerHTML = `
-                    <td>
-                        <div class="fw-semibold text-dark">${item.name}</div>
-                        <small class="text-muted font-monospace">${item.sku}</small>
-                    </td>
-                    <td class="text-center">
-                        <input type="number" min="1" class="form-control form-control-sm text-center item-qty" data-idx="${index}" value="${item.quantity}">
-                    </td>
-                    <td class="text-end">
-                        <input type="number" step="0.01" min="0" class="form-control form-control-sm text-end item-cost" data-idx="${index}" value="${item.unit_cost.toFixed(2)}">
-                    </td>
-                    <td class="text-end fw-bold text-dark">$${subtotal.toFixed(2)}</td>
-                    <td class="text-center">
-                        <button type="button" class="btn btn-link text-danger p-0 btn-remove" data-idx="${index}">
-                            <i class="bi bi-trash"></i>
-                        </button>
-                    </td>
-                `;
+
+                const tdProduct = document.createElement('td');
+                const nameDiv = document.createElement('div');
+                nameDiv.className = 'fw-semibold text-dark';
+                nameDiv.textContent = item.name;
+                const skuSmall = document.createElement('small');
+                skuSmall.className = 'text-muted font-monospace';
+                skuSmall.textContent = item.sku;
+                tdProduct.appendChild(nameDiv);
+                tdProduct.appendChild(skuSmall);
+
+                const tdQty = document.createElement('td');
+                tdQty.className = 'text-center';
+                const qtyInp = document.createElement('input');
+                qtyInp.type = 'number';
+                qtyInp.min = '1';
+                qtyInp.className = 'form-control form-control-sm text-center item-qty';
+                qtyInp.setAttribute('aria-label', `Cantidad de ${item.name}`);
+                qtyInp.value = String(item.quantity);
+                qtyInp.addEventListener('change', (e) => {
+                    const val = parseInt(e.target.value, 10) || 1;
+                    items[index].quantity = Math.max(1, val);
+                    updateUI();
+                });
+                tdQty.appendChild(qtyInp);
+
+                const tdCost = document.createElement('td');
+                tdCost.className = 'text-end';
+                const costInp = document.createElement('input');
+                costInp.type = 'number';
+                costInp.step = '0.01';
+                costInp.min = '0';
+                costInp.className = 'form-control form-control-sm text-end item-cost';
+                costInp.setAttribute('aria-label', `Costo unitario de ${item.name}`);
+                costInp.value = item.unit_cost.toFixed(2);
+                costInp.addEventListener('change', (e) => {
+                    const val = parseFloat(e.target.value);
+                    items[index].unit_cost = Number.isFinite(val) ? Math.max(0, val) : 0;
+                    updateUI();
+                });
+                tdCost.appendChild(costInp);
+
+                const tdSubtotal = document.createElement('td');
+                tdSubtotal.className = 'text-end fw-bold text-dark tabular-nums';
+                tdSubtotal.textContent = `$${subtotal.toFixed(2)}`;
+
+                const tdRemove = document.createElement('td');
+                tdRemove.className = 'text-center';
+                const btnRemove = document.createElement('button');
+                btnRemove.type = 'button';
+                btnRemove.className = 'btn btn-link text-danger p-0 btn-remove';
+                btnRemove.setAttribute('aria-label', `Quitar ${item.name}`);
+                btnRemove.title = 'Quitar producto';
+                const iconTrash = document.createElement('i');
+                iconTrash.className = 'bi bi-trash';
+                iconTrash.setAttribute('aria-hidden', 'true');
+                btnRemove.appendChild(iconTrash);
+                btnRemove.addEventListener('click', () => {
+                    items.splice(index, 1);
+                    updateUI();
+                });
+                tdRemove.appendChild(btnRemove);
+
+                tr.appendChild(tdProduct);
+                tr.appendChild(tdQty);
+                tr.appendChild(tdCost);
+                tr.appendChild(tdSubtotal);
+                tr.appendChild(tdRemove);
                 itemsBody.appendChild(tr);
             });
 
-            // Delegar edición en tabla
-            itemsBody.querySelectorAll('.item-qty').forEach(inp => {
-                inp.addEventListener('change', (e) => {
-                    const idx = e.target.dataset.idx;
-                    const val = parseInt(e.target.value) || 1;
-                    items[idx].quantity = Math.max(1, val);
-                    updateUI();
-                });
-            });
-
-            itemsBody.querySelectorAll('.item-cost').forEach(inp => {
-                inp.addEventListener('change', (e) => {
-                    const idx = e.target.dataset.idx;
-                    const val = parseFloat(e.target.value) || 0;
-                    items[idx].unit_cost = Math.max(0, val);
-                    updateUI();
-                });
-            });
-
-            itemsBody.querySelectorAll('.btn-remove').forEach(btn => {
-                btn.addEventListener('click', (e) => {
-                    const idx = e.currentTarget.dataset.idx;
-                    items.splice(idx, 1);
-                    updateUI();
-                });
-            });
-
-            linesCount.textContent = items.length;
+            linesCount.textContent = String(items.length);
             totalLabel.textContent = `$${total.toLocaleString('es-CO', {minimumFractionDigits: 2})}`;
             itemsJsonInput.value = JSON.stringify(items);
             btnSubmit.disabled = false;

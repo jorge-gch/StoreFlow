@@ -30,20 +30,20 @@
             <div class="col-12 col-md-7">
                 <div class="input-group">
                     <span class="input-group-text bg-white border-end-0 text-muted"><i class="bi bi-search"></i></span>
-                    <input type="text" name="q" value="{{ search }}" class="form-control border-start-0" placeholder="Buscar por nombre, documento o teléfono...">
+                    <input type="text" name="q" value="{{ search }}" class="form-control border-start-0" placeholder="Buscar por nombre, documento o teléfono..." aria-label="Buscar clientes">
                 </div>
             </div>
             <div class="col-6 col-md-3">
-                <select name="status" class="form-select">
+                <select name="status" class="form-select" aria-label="Filtrar por estado">
                     <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Clientes Activos</option>
                     <option value="inactive" {% if status_filter == 'inactive' %}selected{% endif %}>Clientes Inactivos</option>
                     <option value="all" {% if status_filter == 'all' %}selected{% endif %}>Todos los Registros</option>
                 </select>
             </div>
             <div class="col-6 col-md-2 d-flex gap-2">
-                <button type="submit" class="btn btn-primary w-100"><i class="bi bi-filter"></i> Filtrar</button>
+                <button type="submit" class="btn btn-primary w-100"><i class="bi bi-filter" aria-hidden="true"></i> Filtrar</button>
                 {% if search or status_filter != 'active' %}
-                    <a href="{% url 'customers:customer_list' %}" class="btn btn-outline-secondary" title="Limpiar"><i class="bi bi-x-lg"></i></a>
+                    <a href="{% url 'customers:customer_list' %}" class="btn btn-outline-secondary" title="Limpiar" aria-label="Limpiar filtros"><i class="bi bi-x-lg" aria-hidden="true"></i></a>
                 {% endif %}
             </div>
         </form>
@@ -88,11 +88,11 @@
                             </td>
                             <td class="small text-muted">{{ customer.email|default:"-" }}</td>
                             <td class="text-center">
-                                <span class="badge bg-primary-subtle text-primary">{{ customer.total_purchases }} compras</span>
+                                <span class="badge bg-primary-subtle text-primary">{{ customer.completed_purchases_count }} compras</span>
                             </td>
                             <td class="text-center">
-                                {% if customer.total_debt > 0 %}
-                                    <span class="badge bg-danger">${{ customer.total_debt|floatformat:2 }}</span>
+                                {% if customer.pending_debt_total > 0 %}
+                                    <span class="badge bg-danger">${{ customer.pending_debt_total|floatformat:2 }}</span>
                                 {% else %}
                                     <span class="badge bg-success-subtle text-success">Al día ($0.00)</span>
                                 {% endif %}
@@ -106,19 +106,19 @@
                             </td>
                             <td class="text-end">
                                 <div class="d-inline-flex gap-1">
-                                    <a href="{% url 'customers:customer_detail' customer.pk %}" class="btn btn-sm btn-outline-secondary" title="Ver Perfil y Créditos">
-                                        <i class="bi bi-eye"></i>
+                                    <a href="{% url 'customers:customer_detail' customer.pk %}" class="btn btn-sm btn-outline-secondary" title="Ver Perfil y Créditos" aria-label="Ver perfil y créditos de {{ customer.name }}">
+                                        <i class="bi bi-eye" aria-hidden="true"></i>
                                     </a>
-                                    <a href="{% url 'customers:customer_update' customer.pk %}" class="btn btn-sm btn-outline-primary" title="Editar">
-                                        <i class="bi bi-pencil"></i>
+                                    <a href="{% url 'customers:customer_update' customer.pk %}" class="btn btn-sm btn-outline-primary" title="Editar" aria-label="Editar cliente {{ customer.name }}">
+                                        <i class="bi bi-pencil" aria-hidden="true"></i>
                                     </a>
                                     <form method="post" action="{% url 'customers:customer_toggle_active' customer.pk %}" class="d-inline"
                                           data-confirm="¿Confirma {% if customer.is_active %}desactivar{% else %}reactivar{% endif %} al cliente «{{ customer.name }}»?"
                                           data-confirm-title="{% if customer.is_active %}Desactivar cliente{% else %}Activar cliente{% endif %}"
                                           data-confirm-variant="{% if customer.is_active %}danger{% else %}success{% endif %}">
                                         {% csrf_token %}
-                                        <button type="submit" class="btn btn-sm btn-outline-{% if customer.is_active %}danger{% else %}success{% endif %}" title="{% if customer.is_active %}Desactivar{% else %}Activar{% endif %}">
-                                            <i class="bi bi-power"></i>
+                                        <button type="submit" class="btn btn-sm btn-outline-{% if customer.is_active %}danger{% else %}success{% endif %}" title="{% if customer.is_active %}Desactivar{% else %}Activar{% endif %}" aria-label="{% if customer.is_active %}Desactivar{% else %}Activar{% endif %} cliente {{ customer.name }}">
+                                            <i class="bi bi-power" aria-hidden="true"></i>
                                         </button>
                                     </form>
                                 </div>
@@ -141,19 +141,21 @@
     {% if page_obj.has_other_pages %}
         <div class="card-footer bg-white py-3 d-flex justify-content-between align-items-center">
             <span class="small text-muted">Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>
-            <ul class="pagination pagination-sm mb-0">
-                {% if page_obj.has_previous %}
-                    <li class="page-item"><a class="page-link" href="?page={{ page_obj.previous_page_number }}&q={{ search }}&status={{ status_filter }}">&laquo;</a></li>
-                {% endif %}
-                {% for num in page_obj.paginator.page_range %}
-                    <li class="page-item {% if page_obj.number == num %}active{% endif %}">
-                        <a class="page-link" href="?page={{ num }}&q={{ search }}&status={{ status_filter }}">{{ num }}</a>
-                    </li>
-                {% endfor %}
-                {% if page_obj.has_next %}
-                    <li class="page-item"><a class="page-link" href="?page={{ page_obj.next_page_number }}&q={{ search }}&status={{ status_filter }}">&raquo;</a></li>
-                {% endif %}
-            </ul>
+            <nav aria-label="Paginación">
+                <ul class="pagination pagination-sm mb-0">
+                    {% if page_obj.has_previous %}
+                        <li class="page-item"><a class="page-link" href="?page={{ page_obj.previous_page_number }}&q={{ search }}&status={{ status_filter }}" aria-label="Página anterior">&laquo;</a></li>
+                    {% endif %}
+                    {% for num in page_obj.paginator.page_range %}
+                        <li class="page-item {% if page_obj.number == num %}active{% endif %}">
+                            <a class="page-link" href="?page={{ num }}&q={{ search }}&status={{ status_filter }}"{% if page_obj.number == num %} aria-current="page"{% endif %}>{{ num }}</a>
+                        </li>
+                    {% endfor %}
+                    {% if page_obj.has_next %}
+                        <li class="page-item"><a class="page-link" href="?page={{ page_obj.next_page_number }}&q={{ search }}&status={{ status_filter }}" aria-label="Página siguiente">&raquo;</a></li>
+                    {% endif %}
+                </ul>
+            </nav>
         </div>
     {% endif %}
 </div>

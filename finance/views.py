@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
@@ -75,13 +75,22 @@ def movement_list(request):
     if type_filter:
         movements = movements.filter(movement_type=type_filter)
     if category_id:
-        movements = movements.filter(category_id=category_id)
+        if category_id.isdigit():
+            movements = movements.filter(category_id=int(category_id))
+        else:
+            category_id = ''
     if method_filter:
         movements = movements.filter(payment_method=method_filter)
     if date_from:
-        movements = movements.filter(date__date__gte=date_from)
+        try:
+            movements = movements.filter(date__date__gte=date.fromisoformat(date_from))
+        except ValueError:
+            date_from = ''
     if date_to:
-        movements = movements.filter(date__date__lte=date_to)
+        try:
+            movements = movements.filter(date__date__lte=date.fromisoformat(date_to))
+        except ValueError:
+            date_to = ''
 
     active_qs = movements.filter(is_cancelled=False)
     total_income = active_qs.filter(

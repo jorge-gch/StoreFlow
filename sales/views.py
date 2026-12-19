@@ -1,4 +1,5 @@
 import json
+import logging
 from datetime import date
 from decimal import Decimal, InvalidOperation
 from django.shortcuts import render, redirect, get_object_or_404
@@ -15,6 +16,7 @@ from customers.models import Customer
 from core.decorators import admin_required
 
 
+logger = logging.getLogger(__name__)
 VALID_SALE_PAYMENT_METHODS = {choice[0] for choice in Sale.PAYMENT_METHOD_CHOICES}
 
 
@@ -48,8 +50,8 @@ def pos_view(request):
                     discount = Decimal(str(discount_raw or 0))
                 except InvalidOperation:
                     raise ValueError('El descuento ingresado no es un número válido.')
-                if discount < Decimal('0.00'):
-                    raise ValueError('El descuento no puede ser negativo.')
+                if not discount.is_finite() or discount < Decimal('0.00'):
+                    raise ValueError('El descuento no puede ser negativo ni inválido.')
 
                 due_date = None
                 if due_date_raw:
@@ -60,16 +62,24 @@ def pos_view(request):
 
                 customer = None
                 if customer_id:
-                    customer = Customer.objects.filter(id=customer_id, is_active=True).first()
+                    if not str(customer_id).isdigit():
+                        raise ValueError('El cliente seleccionado no es válido.')
+                    customer = Customer.objects.filter(id=int(customer_id), is_active=True).first()
+                    if not customer:
+                        raise ValueError('El cliente seleccionado no existe o está inactivo.')
 
                 # Consolidar cantidades por producto para evitar duplicados en el carrito
                 consolidated = {}
                 for item in items_data:
-                    prod_id = item.get('product_id')
+                    if not isinstance(item, dict):
+                        raise ValueError('Formato de artículos inválido.')
                     try:
+                        prod_id = int(item.get('product_id'))
                         qty = int(item.get('quantity', 0))
                     except (TypeError, ValueError):
-                        raise ValueError('Cantidad de producto inválida.')
+                        raise ValueError('Formato de artículos inválido.')
+                    if prod_id <= 0:
+                        raise ValueError('Formato de artículos inválido.')
                     if qty <= 0:
                         continue
                     consolidated[prod_id] = consolidated.get(prod_id, 0) + qty
@@ -138,8 +148,8 @@ def pos_view(request):
                     except InvalidOperation:
                         raise ValueError('El abono inicial ingresado no es válido.')
 
-                    if initial_payment < Decimal('0.00'):
-                        raise ValueError('El abono inicial no puede ser negativo.')
+                    if not initial_payment.is_finite() or initial_payment < Decimal('0.00'):
+                        raise ValueError('El abono inicial no puede ser negativo ni inválido.')
                     if initial_payment > sale.total:
                         raise ValueError('El abono inicial no puede ser mayor al total de la venta.')
 
@@ -186,8 +196,9 @@ def pos_view(request):
         except ValueError as ve:
             messages.error(request, str(ve))
             return redirect('sales:pos')
-        except Exception as e:
-            messages.error(request, f'Error al procesar la venta: {str(e)}')
+        except Exception:
+            logger.exception('Error inesperado al procesar venta en POS')
+            messages.error(request, 'Ocurrió un error inesperado al procesar la venta. Intente nuevamente.')
             return redirect('sales:pos')
 
     products = Product.objects.filter(is_active=True, stock__gt=0).select_related('category')
@@ -243,7 +254,11 @@ def sale_list(request):
         sales = sales.filter(payment_method=method_filter)
 
     if date_filter:
-        sales = sales.filter(date__date=date_filter)
+        try:
+            parsed_date = date.fromisoformat(date_filter)
+            sales = sales.filter(date__date=parsed_date)
+        except ValueError:
+            date_filter = ''
 
     total_amount = sales.filter(status=Sale.STATUS_COMPLETED).aggregate(total=Sum('total'))['total'] or Decimal('0.00')
 
@@ -301,7 +316,8 @@ def sale_cancel(request, pk):
         )
     except ValueError as e:
         messages.error(request, str(e))
-    except Exception as e:
-        messages.error(request, f'Error al anular la venta: {str(e)}')
+    except Exception:
+        logger.exception('Error inesperado al anular venta #%s', sale.pk)
+        messages.error(request, 'Ocurrió un error inesperado al anular la venta.')
 
     return redirect('sales:sale_detail', pk=sale.pk)

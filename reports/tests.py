@@ -77,3 +77,28 @@ class ReportsModuleTestCase(TestCase):
         self.assertEqual(res.status_code, 200)
         income_data = json.loads(res.context['income_data_json'])
         self.assertEqual(income_data[-1], 60000.0)
+
+    def test_excel_export_sanitizes_formula_injection(self):
+        """La exportación a Excel debe neutralizar celdas que inicien con prefijos de fórmula."""
+        import io
+        from openpyxl import load_workbook
+
+        evil_customer = Customer.objects.create(name='=HYPERLINK("http://evil")', phone='3001119999')
+        plus_customer = Customer.objects.create(name='+1+1', phone='3002229999')
+
+        self.assertTrue(self.client.login(username='admin_rep', password='Password123!'))
+        for cust in (evil_customer, plus_customer):
+            self.client.post(reverse('sales:pos'), {
+                'customer_id': cust.id,
+                'payment_method': Sale.PAYMENT_CASH,
+                'discount': '0',
+                'items_json': json.dumps([{'product_id': self.product.id, 'quantity': 1}]),
+            })
+
+        res = self.client.get(reverse('reports:export_excel'), {'report': 'sales'})
+        self.assertEqual(res.status_code, 200)
+        wb = load_workbook(io.BytesIO(res.content))
+        ws = wb.active
+        customer_values = [ws.cell(row=r, column=3).value for r in range(4, ws.max_row + 1)]
+        self.assertIn("'=HYPERLINK(\"http://evil\")", customer_values)
+        self.assertIn("'+1+1", customer_values)

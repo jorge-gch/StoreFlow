@@ -121,3 +121,12 @@ class InventoryTestCase(TestCase):
         })
         self.assertFalse(form.is_valid())
         self.assertIn('quantity', form.errors)
+
+    def test_movement_list_ignores_invalid_dates(self):
+        """Fechas inválidas en el filtro del Kardex no deben causar error 500."""
+        self.assertTrue(self.client.login(username='emp_inv', password='Password123!'))
+        res = self.client.get(
+            reverse('inventory:movement_list'),
+            {'date_from': 'invalida', 'date_to': 'xyz'},
+        )
+        self.assertEqual(res.status_code, 200)
