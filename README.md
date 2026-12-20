@@ -19,19 +19,23 @@
    - Numeración correlativa automática (`FAC-000001`), soporte para efectivo, transferencia, crédito y pago parcial con fecha de vencimiento opcional.
    - Anulación controlada con reversión atómica de stock, deudas y movimientos financieros.
 4. **Clientes y Cuentas por Cobrar (`customers`)**:
-   - Directorio de clientes con ficha detallada, historial de compras y deuda acumulada.
-   - Control de créditos, progreso de pago, filtro de deudas vencidas, edición de fecha de vencimiento y registro atómico de abonos con bloqueo de fila (`select_for_update`).
+   - Directorio de clientes con ficha detallada, historial de compras y deuda acumulada (conteos y saldos optimizados mediante subconsultas anotadas, sin consultas N+1).
+   - Control de créditos, progreso de pago, filtro de deudas vencidas, edición de fecha de vencimiento y registro atómico de abonos protegido con `@require_POST` y bloqueo de fila (`select_for_update`).
 5. **Proveedores, Compras y Cuentas por Pagar (`suppliers`)**:
-   - Directorio de proveedores y registro de órdenes de compra (`COM-000001`) con actualización opcional de costo unitario.
-   - Gestión de cuentas por pagar, vencimientos y registro de pagos a proveedores.
+   - Directorio de proveedores (optimizado sin consultas N+1) y registro de órdenes de compra (`COM-000001`) con actualización opcional de costo unitario.
+   - Anulación controlada de compras con validación agregada de stock, bloqueo de fila (`select_for_update`) y protección `@require_POST`.
+   - Gestión de cuentas por pagar, vencimientos y registro de pagos a proveedores protegido con `@require_POST`.
 6. **Finanzas — Ingresos y Egresos (`finance`)**:
    - Registro manual y automático sin doble contabilización (ventas/compras a crédito solo impactan caja al registrar abonos).
    - Filtros por período rápido (Hoy, 7 días, Mes actual), rango personalizado, tipo y categoría.
 7. **Reportes y Analítica (`reports`)**:
    - Resúmenes por día, semana, mes o rango personalizado con gráficas de ventas, ingresos vs. egresos y evolución de inventario.
-   - Exportación directa a **Excel (`.xlsx`)** y **PDF (`.pdf`)**.
-8. **Seguridad y UX**:
-   - Control de acceso basado en roles (`Administrador` y `Empleado`), protección contra Open Redirect, acciones mutables protegidas con `@require_POST` + CSRF, prevención de XSS y envíos duplicados, notificaciones *toast* y modal de confirmación global.
+   - Exportación directa a **Excel (`.xlsx`)** con sanitización contra *formula injection* y a **PDF (`.pdf`)**.
+8. **Seguridad, Accesibilidad y UX**:
+   - Control de acceso basado en roles (`Administrador` y `Empleado`), protección contra Open Redirect, acciones mutables protegidas con `@require_POST` + CSRF y prevención de envíos duplicados.
+   - Prevención de XSS mediante `json_script` y renderizado DOM seguro (`textContent`) en POS y Compras, sanitización de fórmulas en Excel, validación estricta de cargas y filtros GET y manejo seguro de errores sin exponer excepciones internas.
+   - Mejoras de accesibilidad (WCAG): enlace de salto al contenido principal, `aria-current="page"` en el menú lateral, tarjetas del catálogo POS operables por teclado (`<button>`), etiquetas `for`/`id` en formularios y `aria-label` en botones solo-icono y paginación.
+   - Notificaciones *toast* y modal de confirmación global.
 
 ---
 
@@ -123,7 +127,7 @@ StoreFlow/
 
 ## Pruebas Automatizadas
 
-Ejecuta la verificación del sistema y toda la suite de pruebas (modelos, permisos, seguridad, POS, inventario, cartera, finanzas, reportes y consistencia E2E):
+Ejecuta la verificación del sistema y toda la suite de **58 pruebas automatizadas** (modelos, permisos, seguridad XSS/`@require_POST`/Excel, validación de filtros GET, control de consultas N+1, POS, inventario, cartera, finanzas, reportes y consistencia E2E):
 
 ```bash
 python manage.py check
